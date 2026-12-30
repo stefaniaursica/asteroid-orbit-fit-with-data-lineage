@@ -1,0 +1,46 @@
+Orbit fit with data lineage: summary of one run
+===============================================
+
+Asteroid (433) Eros, positions reported to the Minor Planet Center, 1 January 2018 to 1 July 2023
+
+observations in the span         3116
+observations in the fit          1381 (two angles each)
+left out of the fit              1735, from observatories without a fixed place on the Earth
+                                 (spacecraft and observers who move):
+                                 C57     1620   TESS
+                                 C51      111   WISE
+                                 275        2   Non-geocentric Occultation Observation
+                                 C59        2   Yangwang-1
+observatories in the fit         50
+first and last observation       2018-05-01 03:23 and 2023-06-27 00:38 (universal time, in the fit)
+state estimated at               2018-03-31 03:23 (start of the computed path)
+repetitions of the fit           6
+
+scatter of the residuals on the sky at each repetition, the first value for the first guess (arcseconds):
+    6169   379.2   1.224   0.3174   0.3174   0.3174
+
+first guess, distance from the SPICE ephemeris     1148354.8 km
+estimate, distance from the SPICE ephemeris        32.76 km
+formal error of the position (all three axes)      82.35 km
+formal error of the velocity (all three axes)      5.8976 mm/s
+check of the weights against the covariance of Tudat: largest relative difference 1.37e-12
+
+the most informative observatories (bits: how many times the volume of the uncertainty
+of the orbit would double without the observatory; shares of leverage add up to 100 percent):
+
+    code   observations        bits   bits per observation   share of leverage   name
+    N31              95       0.765                0.00805             14.04 %   Eden Astronomical Observatory, Lahore
+    T08             213       0.564                0.00265             11.41 %   ATLAS-MLO, Mauna Loa
+    703             117       0.431                0.00368              9.18 %   University of Arizona Catalina Sky Survey
+    T05             156       0.312                0.00200              6.61 %   ATLAS-HKO, Haleakala
+    G96              24       0.269                0.01121              5.86 %   University of Arizona Mt. Lemmon Survey
+    K73              22       0.267                0.01213              5.64 %   Gravina in Puglia
+    160              42       0.237                0.00565              5.16 %   Castelmartini
+    K46              62       0.208                0.00336              4.54 %   Bamberg
+    006              66       0.176                0.00266              3.86 %   Fabra Observatory, Barcelona
+    I41             110       0.140                0.00127              3.03 %   Palomar Mountain--ZTF
+    M22              69       0.132                0.00191              2.84 %   ATLAS South Africa, Sutherland
+    W68              55       0.128                0.00232              2.76 %   ATLAS Chile, Rio Hurtado
+
+the most informative tenth of the observatories (5 of 50) holds 47.1 percent of the
+leverage with 43.8 percent of the observations

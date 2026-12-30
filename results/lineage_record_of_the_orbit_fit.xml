@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<lineageRecord schemaVersion="1" title="Asteroid (433) Eros, positions reported to the Minor Planet Center, 1 January 2018 to 1 July 2023" created="2026-12-30T15:00:45Z">
+  <software>
+    <component name="python" version="3.14.8" />
+    <component name="tudatpy" version="1.1.0" />
+    <component name="numpy" version="2.5.5" />
+    <component name="pandas" version="3.1.2" />
+    <component name="astropy" version="8.0.3" />
+    <component name="astroquery" version="0.4.12" />
+    <component name="matplotlib" version="3.10.9" />
+    <component name="orbit_fit_with_lineage" version="0.1.0" />
+  </software>
+  <product id="observations" kind="observation table" file="results/data/observations/positions_of_asteroid_433_reported_to_the_minor_planet_center.csv" sha256="0efe008c9f3d2e274cef3b191236fe1d7f3ff23e3817f359dea83cabf00406e3">
+    <description>Every position of the asteroid reported to the Minor Planet Center inside the span of time, as returned by the interface of Tudat.</description>
+    <parameter name="source" value="Minor Planet Center, through tudatpy.data.mpc.BatchMPC" />
+    <parameter name="target_number" value="433" />
+    <parameter name="first_day" value="2018-01-01" />
+    <parameter name="last_day" value="2023-07-01" />
+    <parameter name="moment_of_download_utc" value="2026-12-30T15:00:33Z" />
+    <parameter name="observations_in_the_span" value="3116" />
+    <parameter name="weights" value="Veres et al. 2017, as applied by Tudat (apply_weights_VFCC17 = True)" />
+    <parameter name="debiasing_of_star_catalogues" value="Eggl et al. 2020, as applied by Tudat (apply_star_catalog_debias = True)" />
+    <parameter name="observations_without_a_place_on_earth" value="left out (included_satellites = None)" />
+  </product>
+  <product id="observatories" kind="table of observatories" file="results/data/observations/observatories_that_reported_these_positions.csv" sha256="153bd015e4fdd6d0e8b94be7206b74e53ce54f257b4e7fc1adccd87e9578da1e">
+    <description>Code, name and number of observations of every observatory in the batch.</description>
+  </product>
+  <product id="model_of_the_motion" kind="settings" sha256="ccb69b1dfe3f583bf1f83f8b215ad98042c6c4a1e2e80a520fe0274d3cc4d399">
+    <description>Forces, integrator and first guess of the fit, as passed to Tudat.</description>
+    <parameter name="target_name" value="433" />
+    <parameter name="spice_identifier" value="2000433" />
+    <parameter name="frame_origin" value="SSB" />
+    <parameter name="frame_orientation" value="J2000" />
+    <parameter name="attracting_bodies" value="Sun, Mercury, Venus, Earth, Moon, Mars, Jupiter, Saturn, Uranus, Neptune" />
+    <parameter name="forces" value="point mass gravity of every attracting body; Schwarzschild correction for the Sun" />
+    <parameter name="integrator" value="Runge-Kutta-Fehlberg 7(8), fixed step, eighth order result" />
+    <parameter name="integration_step_seconds" value="72000.0" />
+    <parameter name="time_buffer_seconds" value="2678400.0" />
+    <parameter name="iterations" value="6" />
+    <parameter name="position_offset_of_first_guess_m" value="1000000000.0" />
+    <parameter name="velocity_offset_of_first_guess_m_per_s" value="100.0" />
+    <parameter name="seed_of_first_guess" value="1" />
+  </product>
+  <product id="orbit_estimate" kind="orbit estimate" file="results/data/orbit/estimated_state_and_its_uncertainty.csv" sha256="da3c684d3b68ef2c86a9ef7e6b7df96c14c20421fd3ccdbf4a936ac75cc95c39">
+    <description>Position and velocity of the asteroid at the start of the computed path, with formal errors.</description>
+    <parameter name="observations" value="1381" />
+    <parameter name="scatter_of_residuals_arcsec" value="0.3174" />
+    <derivedFrom product="observations" />
+    <derivedFrom product="observatories" />
+    <derivedFrom product="model_of_the_motion" />
+  </product>
+  <product id="residuals" kind="table of residuals" file="results/data/residuals/residual_and_information_of_every_observation.csv" sha256="6f0d7734be867a776eb76b3c9c1387fc05b1b9f2a2252c8d9b3061d48dcc9196">
+    <description>Observed minus computed position, leverage and information of every observation.</description>
+    <derivedFrom product="orbit_estimate" />
+    <derivedFrom product="observations" />
+    <derivedFrom product="observatories" />
+  </product>
+  <product id="information_budget" kind="information budget" file="results/data/information_budget/information_budget_per_observatory.csv" sha256="6031d4ee4abc81ef62956487b006bb0108ad7a3a97d3cd04c7b3bc38ca23f5ab">
+    <description>Bits of information and share of leverage of every observatory.</description>
+    <derivedFrom product="orbit_estimate" />
+    <derivedFrom product="observations" />
+    <derivedFrom product="observatories" />
+  </product>
+  <product id="figure_of_residuals" kind="figure" file="results/figures/residuals/residuals_of_the_orbit_fit.png" sha256="ba82d8faaeac578cc1fc8df9a516c48d1424859efcca9ee4bfcde66ae90fb513">
+    <description>Convergence of the fit and final residuals.</description>
+    <derivedFrom product="residuals" />
+  </product>
+  <product id="figure_of_information_budget" kind="figure" file="results/figures/information_budget/information_budget_per_observatory.png" sha256="98866a2df8b9695863179bdb8ea32a8accf0a055846445c2de51cff84a1283f6">
+    <description>The most informative observatories; information against number of observations.</description>
+    <derivedFrom product="information_budget" />
+  </product>
+  <product id="summary" kind="report" file="results/reports/summary_of_the_orbit_fit.txt" sha256="ed3ce1916041226d51bb43b411fbf608375b97c4f5999035463636105a962512">
+    <description>The main numbers of the run in words.</description>
+    <derivedFrom product="orbit_estimate" />
+    <derivedFrom product="information_budget" />
+  </product>
+</lineageRecord>
