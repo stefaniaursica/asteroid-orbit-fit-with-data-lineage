@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    lineage_record.xsd
+
+    The form of a lineage record: which software ran, which products
+    exist, and from which other products each one was derived.
+
+    Beyond the form, the schema enforces two rules of the data model:
+      - every product has an identifier that occurs only once
+      - a product can only be derived from a product that is in the record
+
+    Check a record with:  xmllint - -noout - -schema lineage_record.xsd RECORD.xml
+    (the two pairs of hyphens written without the space between them)
+
+    Author : Stefania Ursica
+    Year   : 2026
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <xs:element name="lineageRecord">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="software" type="softwareType"/>
+        <xs:element name="product" type="productType" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="schemaVersion" type="xs:positiveInteger" use="required"/>
+      <xs:attribute name="title" type="nonEmptyText" use="required"/>
+      <xs:attribute name="created" type="xs:dateTime" use="required"/>
+    </xs:complexType>
+
+    <xs:key name="identifierOfProduct">
+      <xs:selector xpath="product"/>
+      <xs:field xpath="@id"/>
+    </xs:key>
+    <xs:keyref name="parentMustBeInTheRecord" refer="identifierOfProduct">
+      <xs:selector xpath="product/derivedFrom"/>
+      <xs:field xpath="@product"/>
+    </xs:keyref>
+  </xs:element>
+
+  <xs:complexType name="softwareType">
+    <xs:sequence>
+      <xs:element name="component" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="name" type="nonEmptyText" use="required"/>
+          <xs:attribute name="version" type="nonEmptyText" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="productType">
+    <xs:sequence>
+      <xs:element name="description" type="nonEmptyText"/>
+      <xs:element name="parameter" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="name" type="nonEmptyText" use="required"/>
+          <xs:attribute name="value" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="derivedFrom" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="product" type="identifierText" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="id" type="identifierText" use="required"/>
+    <xs:attribute name="kind" type="nonEmptyText" use="required"/>
+    <xs:attribute name="file" type="nonEmptyText" use="optional"/>
+    <xs:attribute name="sha256" type="sha256Text" use="required"/>
+  </xs:complexType>
+
+  <xs:simpleType name="nonEmptyText">
+    <xs:restriction base="xs:string"><xs:minLength value="1"/></xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="identifierText">
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z][a-z0-9_]*"/></xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="sha256Text">
+    <xs:restriction base="xs:string"><xs:pattern value="[0-9a-f]{64}"/></xs:restriction>
+  </xs:simpleType>
+
+</xs:schema>

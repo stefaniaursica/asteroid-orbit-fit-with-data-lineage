@@ -1,0 +1,42 @@
+# Continuous integration: every push is tested on Linux and on macOS by
+# GitHub's own computers. The environment with Tudat is made from
+# environment.yml; then all tests run, and the method test runs the whole
+# chain on simulated observations of a known path.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+      - name: Fetch the repository
+        uses: actions/checkout@v6
+
+      - name: Make the Python environment with Tudat
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Versions
+        run: python -c "import sys, tudatpy, numpy; print(sys.version); print('tudatpy', tudatpy.__version__, 'numpy', numpy.__version__)"
+
+      - name: Run all tests
+        run: python -m pytest -v
+
+      - name: Method test, the whole chain on simulated observations
+        run: PYTHONPATH=src python -m orbit_fit_with_lineage method-test

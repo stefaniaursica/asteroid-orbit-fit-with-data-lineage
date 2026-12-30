@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbit-fit-with-lineage"
+version = "0.1.0"
+description = "Orbit of an asteroid fitted to public observations with Tudat, with an XML record of data lineage and an information budget"
+authors = [{name = "Stefania Ursica"}]
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

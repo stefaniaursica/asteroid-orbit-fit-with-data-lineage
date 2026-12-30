@@ -1,0 +1,18 @@
+# The Python environment of this project, for conda, mamba or micromamba.
+# Tudat is distributed through its own channel, tudat-team.
+#
+#   conda env create --prefix ./python_environment_with_tudat --file environment.yml
+#
+name: orbit-fit-with-lineage
+channels:
+  - conda-forge
+  - tudat-team
+dependencies:
+  - tudatpy>=1.1        # the astrodynamics library: forces, integration, least squares
+  - numpy
+  - pandas
+  - astropy
+  - astroquery          # asks the Minor Planet Center
+  - matplotlib
+  - pytest
+  - libxml2             # brings xmllint, which checks the lineage record against its schema

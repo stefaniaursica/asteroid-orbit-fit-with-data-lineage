@@ -1,0 +1,23 @@
+# The Python environment that the set up script makes inside the project folder
+/python_environment_with_tudat/
+
+# What the method test writes: simulated observations, which are no result
+/method_test_with_simulated_observations/
+
+# Products of runs on this computer. The folder results/ of the repository
+# is written by GitHub's computer alone (see the workflow "fit orbit from
+# real observations"), so that a run at home cannot overwrite the
+# published numbers.
+/results_of_runs_on_this_computer/
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Printouts kept by the scripts
+/logs_of_set_up_and_test/
+
+# The archive the source files arrived in
+*.zip

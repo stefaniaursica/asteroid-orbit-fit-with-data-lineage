@@ -1,0 +1,4 @@
+# The files in results/ are kept byte for byte on every system. The
+# lineage record holds a fingerprint of each of them, and a changed line
+# ending would make an unchanged table look changed.
+results/** -text

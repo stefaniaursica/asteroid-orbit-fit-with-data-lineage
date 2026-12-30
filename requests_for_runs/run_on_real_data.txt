@@ -1,0 +1,11 @@
+Requests for a run on real data
+===============================
+
+Uploading a change of this file starts the workflow that runs the project on
+real data on one of GitHub's computers and stores the products in results/.
+(The same workflow can be started by hand: tab Actions, Run workflow.)
+That workflow is the only writer of results/.
+
+One line per request: date, who asked, why.
+
+2026-12-30  Stefania Ursica  first run: started by the first upload of this file

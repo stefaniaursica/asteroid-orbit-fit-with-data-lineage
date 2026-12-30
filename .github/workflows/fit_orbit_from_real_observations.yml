@@ -1,0 +1,90 @@
+# The real run, on one of GitHub's computers.
+# Started by hand (tab Actions, "fit orbit from real observations", Run workflow)
+# or by uploading a change of the file requests_for_runs/run_on_real_data.txt.
+# It runs every test, fetches the positions of an asteroid reported to the
+# Minor Planet Center, fits the orbit with Tudat, computes the information
+# budget, and stores tables, figures, summary and lineage record in the
+# folder results/ of the repository.
+#
+# This workflow is the only writer of results/. A run on any other
+# computer puts its products into results_of_runs_on_this_computer/,
+# which .gitignore leaves out. Every number in results/ therefore comes
+# from this neutral machine, from the public observations, by the code of
+# the commit named in the message of the bot. The folder is emptied before
+# each run, so that it holds the products of one run alone. The products
+# of a run that stopped half way are stored as well, and the message of
+# the bot says how the run ended.
+
+name: fit orbit from real observations
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Number of the asteroid at the Minor Planet Center"
+        default: "433"
+      target_name:
+        description: "Its name for titles (empty: Eros for 433, no name otherwise)"
+        default: ""
+      first_day:
+        description: "First day of the observations (YYYY-MM-DD)"
+        default: "2018-01-01"
+      last_day:
+        description: "Last day of the observations (YYYY-MM-DD)"
+        default: "2023-07-01"
+
+  push:
+    paths:
+      - 'requests_for_runs/run_on_real_data.txt'
+
+permissions:
+  contents: write
+
+# Two runs do not write results/ at the same time: a second one waits for the first.
+concurrency:
+  group: results-of-the-orbit-fit-on-real-observations
+  cancel-in-progress: false
+
+jobs:
+  fit:
+    name: real observations
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      TARGET: ${{ inputs.target }}
+      TARGET_NAME: ${{ inputs.target_name }}
+      FIRST_DAY: ${{ inputs.first_day }}
+      LAST_DAY: ${{ inputs.last_day }}
+      RESULTS_FOLDER: results
+
+    steps:
+      - name: Fetch the repository
+        uses: actions/checkout@v6
+
+      - name: Make the Python environment with Tudat
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Run all tests first
+        run: python -m pytest -q
+
+      - name: Start from an empty results folder
+        run: rm -rf results
+
+      - name: Fetch the observations, fit the orbit, write and verify the record
+        run: bash scripts/fit_orbit_from_real_observations.sh
+
+      - name: Store tables, figures, summary and record in the repository
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A results 2> /dev/null || echo "no results folder to store"
+          git commit -m "Results of the orbit fit on real observations (workflow run ${{ github.run_number }}, code of commit ${GITHUB_SHA::7}, the run ended with ${{ job.status }})" || echo "nothing new to store"
+          git pull --rebase --autostash
+          git push
