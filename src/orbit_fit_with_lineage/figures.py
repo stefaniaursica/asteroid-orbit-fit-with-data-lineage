@@ -39,6 +39,7 @@ Year   : 2026
 """
 
 import os
+import textwrap
 
 import matplotlib
 matplotlib.use("Agg")                       # draw into files, no window needed
@@ -47,6 +48,7 @@ import matplotlib.text
 import numpy as np
 from matplotlib import font_manager
 from matplotlib import patheffects
+from matplotlib.ticker import FuncFormatter, NullFormatter
 
 from .printing import say_fact
 
@@ -196,11 +198,25 @@ class Page:
         return png_file, pdf_file
 
 
-def draw_residuals(folder, description, scatter_after_each_repetition_arcsec, years,
-                   residual_right_ascension_arcsec, residual_declination_arcsec):
+def plain_numbers_on_a_logarithmic_axis(one_axis):
     """
-    Two panels: the scatter of the residuals at every repetition of the
-    fit, and the residuals of the last repetition against time.
+    Write the ticks of a logarithmic axis as plain numbers (0.01, 1, 100)
+    in place of powers of ten, so that they take the typeface of every
+    other number on the page.
+    """
+    one_axis.set_major_formatter(FuncFormatter(
+        lambda value, _position: "" if value <= 0.0 else ("%d" % round(value) if value >= 1.0 else "%g" % value)))
+    one_axis.set_minor_formatter(NullFormatter())
+
+
+def draw_residuals(folder, description, scatter_after_each_repetition_arcsec, years,
+                   residual_right_ascension_arcsec, residual_declination_arcsec, times_moved=None):
+    """
+    The scatter of the residuals at every repetition of the fit, and the
+    residuals of the last repetition against time. When the check of the
+    reported times moved the times of some observations, a third panel
+    shows the residuals of the same fit repeated with those times moved,
+    and rings mark the observations concerned in both panels.
 
     Parameters
     ----------
@@ -211,22 +227,33 @@ def draw_residuals(folder, description, scatter_after_each_repetition_arcsec, ye
     years : array, one value per observation
     residual_right_ascension_arcsec, residual_declination_arcsec : arrays
         Observed minus computed, in arcseconds on the sky.
+    times_moved : dict or None
+        "residual_right_ascension_arcsec", "residual_declination_arcsec"
+                    the residuals with the times moved, one value per observation
+        "marked"    True for every observation whose time was moved
+        "moves"     one dict per period moved: "code", "span", "offset_seconds", "observations"
 
     Returns
     -------
     png_file, pdf_file : str
     """
-    page = Page(13.0, 7.3, "Residuals of the orbit fit", description)
-    height_of_panels = page.height - TOP_OF_PANELS_BELOW_TOP - 0.92
-    axis_convergence = page.axes(LEFT_EDGE + 0.02, 0.92, 3.25, height_of_panels)
+    height_of_panels = 7.3 - TOP_OF_PANELS_BELOW_TOP - 0.92
+    room_between_b_and_c = 1.34
+    with_third_panel = times_moved is not None
+    page = Page(13.0, 7.3 + (height_of_panels + room_between_b_and_c if with_third_panel else 0.0),
+                "Residuals of the orbit fit", description)
+    bottom_of_first_row = page.height - TOP_OF_PANELS_BELOW_TOP - height_of_panels
+    axis_convergence = page.axes(LEFT_EDGE + 0.02, bottom_of_first_row, 3.25, height_of_panels)
     left_of_time = LEFT_EDGE + 3.25 + 1.25
-    axis_time = page.axes(left_of_time, 0.92, page.width - RIGHT_MARGIN - left_of_time, height_of_panels)
+    width_of_time = page.width - RIGHT_MARGIN - left_of_time
+    axis_time = page.axes(left_of_time, bottom_of_first_row, width_of_time, height_of_panels)
 
     # ---- panel a: scatter at each repetition ---------------------------------
     repetitions = np.arange(1, len(scatter_after_each_repetition_arcsec) + 1)
     axis_convergence.plot(repetitions, scatter_after_each_repetition_arcsec, color=COLOUR_BARS,
                           linewidth=2.4, marker="o", markersize=8, clip_on=False, zorder=3)
     axis_convergence.set_yscale("log")
+    plain_numbers_on_a_logarithmic_axis(axis_convergence.yaxis)
     axis_convergence.set_xticks(repetitions)
     axis_convergence.set_xlim(0.7, len(repetitions) + 0.3)
     page.panel_title(axis_convergence, "a   Scatter at each repetition")
@@ -240,35 +267,79 @@ def draw_residuals(folder, description, scatter_after_each_repetition_arcsec, ye
                           fontproperties=page.labels, fontsize=SIZE_NOTE, color=COLOUR_TEXT, linespacing=1.0)
     page.style_ticks(axis_convergence)
 
-    # ---- panel b: what is left after the fit --------------------------------
+    # ---- panels b and c: what is left after the fit ----------------------------
     right_ascension = np.asarray(residual_right_ascension_arcsec, dtype=float)
     declination = np.asarray(residual_declination_arcsec, dtype=float)
     years = np.asarray(years, dtype=float)
     both = np.concatenate([right_ascension, declination])
     spread = 1.4826 * np.median(np.abs(both - np.median(both)))
-    limit = max(6.0 * spread, 1.0e-6)
-    beyond = int(np.count_nonzero(np.abs(both) > limit))
-    axis_time.axhline(0.0, color=COLOUR_GUIDE, linewidth=0.9, zorder=1)
-    for values, colour in ((right_ascension, COLOUR_RIGHT_ASCENSION), (declination, COLOUR_DECLINATION)):
-        inside = np.abs(values) <= limit
-        axis_time.scatter(years[inside], values[inside], s=11, color=colour, alpha=0.6, linewidths=0,
-                          rasterized=True, zorder=2)
-        # A value beyond the frame is drawn at the edge of the frame, as a triangle that points outwards.
-        for sign, marker in ((1.0, "^"), (-1.0, "v")):
-            outside = sign * values > limit
-            axis_time.scatter(years[outside], np.full(int(outside.sum()), sign * 0.972 * limit), s=38,
-                              marker=marker, color=colour, linewidths=0, zorder=4)
-    axis_time.set_ylim(-limit, limit)
-    page.panel_title(axis_time, "b   What is left after the fit")
-    axis_time.set_xlabel("year", fontproperties=page.labels, fontsize=SIZE_AXIS_LABEL, labelpad=6)
-    axis_time.set_ylabel("observed minus computed (arcseconds)", fontproperties=page.labels,
-                         fontsize=SIZE_AXIS_LABEL, labelpad=6)
-    axis_time.ticklabel_format(axis="x", useOffset=False)
-    page.style_ticks(axis_time)
+    limit = max(6.0 * spread, 1.0e-6)                    # the same frame for b and c, set by the fit as reported
+    marked = np.asarray(times_moved["marked"], dtype=bool) if with_third_panel else np.zeros(len(years), bool)
 
+    def draw_what_is_left(axis, in_right_ascension, in_declination, title):
+        """One panel of residuals against time; returns how many values lie beyond its frame."""
+        axis.axhline(0.0, color=COLOUR_GUIDE, linewidth=0.9, zorder=1)
+        for values, colour in ((in_right_ascension, COLOUR_RIGHT_ASCENSION), (in_declination, COLOUR_DECLINATION)):
+            inside = np.abs(values) <= limit
+            axis.scatter(years[inside], values[inside], s=11, color=colour, alpha=0.6, linewidths=0,
+                         rasterized=True, zorder=2)
+            ringed = inside & marked
+            axis.scatter(years[ringed], values[ringed], s=30, facecolors="none", edgecolors="black",
+                         linewidths=0.55, rasterized=True, zorder=3)
+            # A value beyond the frame is drawn at the edge of the frame, as a triangle that points outwards.
+            for sign, marker in ((1.0, "^"), (-1.0, "v")):
+                outside = sign * values > limit
+                axis.scatter(years[outside], np.full(int(outside.sum()), sign * 0.972 * limit), s=38,
+                             marker=marker, color=colour, linewidths=0, zorder=4)
+        axis.set_ylim(-limit, limit)
+        page.panel_title(axis, title)
+        axis.set_xlabel("year", fontproperties=page.labels, fontsize=SIZE_AXIS_LABEL, labelpad=6)
+        axis.set_ylabel("observed minus computed (arcseconds)", fontproperties=page.labels,
+                        fontsize=SIZE_AXIS_LABEL, labelpad=6)
+        axis.ticklabel_format(axis="x", useOffset=False)
+        page.style_ticks(axis)
+        return int(np.count_nonzero(np.abs(np.concatenate([in_right_ascension, in_declination])) > limit))
+
+    beyond = draw_what_is_left(axis_time, right_ascension, declination, "b   What is left after the fit")
     # The legend of panel b stands above its right end, on the line of the panel titles.
     page.legend_of_dots(axis_time, (("right ascension, on the sky", COLOUR_RIGHT_ASCENSION),
                                     ("declination", COLOUR_DECLINATION)))
+
+    if with_third_panel:
+        moved_right_ascension = np.asarray(times_moved["residual_right_ascension_arcsec"], dtype=float)
+        moved_declination = np.asarray(times_moved["residual_declination_arcsec"], dtype=float)
+        axis_moved = page.axes(left_of_time, 0.92, width_of_time, height_of_panels)
+        axis_moved.set_xlim(axis_time.get_xlim())
+        draw_what_is_left(axis_moved, moved_right_ascension, moved_declination,
+                          "c   The same fit, with the times of the ringed observations moved")
+
+        def scatter_of(first, second, chosen):
+            return float(np.sqrt(np.mean(np.concatenate([first[chosen], second[chosen]]) ** 2)))
+        everything = np.ones(len(years), dtype=bool)
+        moves = times_moved["moves"]
+        if len(moves) == 1:
+            paragraphs = ["Rings mark the %d observations that %s reported from %s."
+                          % (moves[0]["observations"], moves[0]["code"], moves[0]["span"]),
+                          "Panel c repeats panel b after one change. The times of these observations are moved "
+                          "by %.1f seconds, and the orbit is fitted again." % moves[0]["offset_seconds"]]
+        else:
+            paragraphs = ["Rings mark the %d observations whose reported times stand out (%s)."
+                          % (int(marked.sum()), ", ".join(sorted({move["code"] for move in moves}))),
+                          "Panel c repeats panel b after one change. The times of these observations are moved "
+                          "by the offsets that the check found, and the orbit is fitted again."]
+        paragraphs.append("Their scatter falls from %.3f to %.3f arcseconds. The scatter of all observations "
+                          "goes from %.4f to %.4f."
+                          % (scatter_of(right_ascension, declination, marked),
+                             scatter_of(moved_right_ascension, moved_declination, marked),
+                             scatter_of(right_ascension, declination, everything),
+                             scatter_of(moved_right_ascension, moved_declination, everything)))
+        # The text stands in the lower left of the page, beside panel c, in lines short enough for its column.
+        height_of_line = 0.95 * SIZE_PANEL_TITLE / 72.0
+        top = 0.92 + height_of_panels
+        for paragraph in paragraphs:
+            lines = textwrap.wrap(paragraph, width=30)
+            page.write(LEFT_EDGE, top, "\n".join(lines), page.title, SIZE_PANEL_TITLE, va="top", linespacing=0.95)
+            top -= height_of_line * len(lines) + 0.34
 
     sentences = ["Panel b: %d observations, two angles each." % len(years)]
     if beyond:
@@ -417,6 +488,8 @@ def draw_information_budget(folder, description, rows_of_budget, number_of_bars=
     axis_dots.scatter(counts[:labelled], bits[:labelled], s=78, color=COLOUR_HIGHLIGHT, linewidths=0, zorder=3)
     axis_dots.set_xscale("log")
     axis_dots.set_yscale("log")
+    plain_numbers_on_a_logarithmic_axis(axis_dots.xaxis)
+    plain_numbers_on_a_logarithmic_axis(axis_dots.yaxis)
     axis_dots.set_xlim(lowest_count, highest_count)
     axis_dots.set_ylim(lowest_bits, highest_bits)
     _label_dots_without_overlap(page, axis_dots, counts[:labelled], bits[:labelled], codes[:labelled])
@@ -444,3 +517,151 @@ def draw_information_budget(folder, description, rows_of_budget, number_of_bars=
                 "Dashed lines in b, from upper left to lower right: 1, 0.1, 0.01 and 0.001 bit per observation.",
                 "Dots with a code: the %d most informative." % labelled])
     return page.save(folder, "information_budget_per_observatory")
+
+
+def draw_time_offsets(folder, description, rows_of_offsets, chosen):
+    """
+    The time offset of every observatory that can be judged, with its
+    standard error, and for one observatory the evidence behind its
+    offset: residual against apparent motion, both angles together.
+
+    Parameters
+    ----------
+    rows_of_offsets : list of dict
+        One per observatory that can be judged, with the keys "code",
+        "name", "offset_seconds", "standard_error_seconds", "nights" and
+        "stands_out".
+    chosen : dict
+        The observatory of panel b, with the keys
+        "code", "name"                 its code and name
+        "motion_arcsec_per_minute"     numpy.ndarray, shape (observations, 2)
+        "residual_arcsec"              numpy.ndarray, shape (observations, 2),
+                                       against the orbit of the other observatories
+        "filled"                       numpy.ndarray of bool, shape (observations,):
+                                       the observations the straight line belongs to
+        "slope_seconds"                the time offset of those observations
+        "text_of_filled", "text_of_open"   what the filled and the open dots are, in words;
+                                       text_of_open is empty when every dot is filled
+        "sentence_about_open_dots"     optional: one sentence of at most two lines
+                                       on what the open dots show
+
+    Returns
+    -------
+    png_file, pdf_file : str
+    """
+    shown = sorted(rows_of_offsets, key=lambda row: row["standard_error_seconds"])
+
+    # ---- the page: panel a above, panel b and the words below ----------------
+    height_of_rows = 0.31 * len(shown) + 0.25
+    height_of_dots = 3.7
+    bottom_of_dots = 0.95
+    bottom_of_rows = bottom_of_dots + height_of_dots + 1.72
+    page = Page(13.0, bottom_of_rows + height_of_rows + TOP_OF_PANELS_BELOW_TOP + 0.30,
+                "Time offsets of the observatories", description)
+    left_of_rows, width_of_rows = 5.62, 3.95
+    axis_rows = page.axes(left_of_rows, bottom_of_rows, width_of_rows, height_of_rows)
+    axis_dots = page.axes(LEFT_EDGE + 0.02, bottom_of_dots, 5.5, height_of_dots)
+
+    # ---- panel a: one row per observatory, the most certain on top ----------
+    positions = np.arange(len(shown))[::-1]
+    offsets = np.array([row["offset_seconds"] for row in shown], dtype=float)
+    errors = np.array([row["standard_error_seconds"] for row in shown], dtype=float)
+    colours = [COLOUR_HIGHLIGHT if row["stands_out"] else COLOUR_BARS for row in shown]
+    axis_rows.axvline(0.0, color=COLOUR_GUIDE, linewidth=0.9, zorder=1)
+    for position, offset, error, colour in zip(positions, offsets, errors, colours):
+        axis_rows.plot([offset - error, offset + error], [position, position], color=colour, linewidth=2.6,
+                       solid_capstyle="butt", zorder=2)
+        axis_rows.plot([offset], [position], marker="o", markersize=7.5, color=colour, markeredgecolor="white",
+                       markeredgewidth=0.9, zorder=3)
+    names = []
+    for row in shown:
+        name = row["name"] if row["name"] else "observatory"
+        if len(name) > 44:
+            name = name[:42].rstrip(" ,") + "..."
+        names.append("%s   %s" % (row["code"], name))
+    axis_rows.set_yticks(positions)
+    axis_rows.set_yticklabels(names)
+    for label, colour in zip(axis_rows.get_yticklabels(), colours):
+        label.set_color(colour if colour == COLOUR_HIGHLIGHT else COLOUR_TEXT)
+    reach = 1.06 * max(np.max(np.abs(offsets - errors)), np.max(np.abs(offsets + errors)))
+    axis_rows.set_xlim(-reach, reach)
+    axis_rows.set_ylim(-0.6, len(shown) - 0.4)
+    axis_rows.set_xlabel("time offset: true time minus reported time (seconds)", fontproperties=page.labels,
+                         fontsize=SIZE_AXIS_LABEL, labelpad=6)
+    page.style_ticks(axis_rows)
+    axis_rows.tick_params(axis="y", length=0, pad=9)
+    for label, colour in zip(axis_rows.get_yticklabels(), colours):
+        label.set_color(colour if colour == COLOUR_HIGHLIGHT else COLOUR_TEXT)
+
+    columns = (("offset (s)", 10.50, lambda row: "%+.1f" % row["offset_seconds"]),
+               ("standard error (s)", 12.02, lambda row: "%.1f" % row["standard_error_seconds"]),
+               ("nights", page.width - RIGHT_MARGIN, lambda row: "%d" % row["nights"]))
+    beside = axis_rows.get_yaxis_transform()
+    for heading, right_end_inches, as_text in columns:
+        across = (right_end_inches - left_of_rows) / width_of_rows
+        axis_rows.text(across, len(shown) - 0.28, heading, transform=beside, ha="right", va="bottom",
+                       fontproperties=page.labels, fontsize=SIZE_NOTE, color=COLOUR_TEXT, clip_on=False)
+        for position, row, colour in zip(positions, shown, colours):
+            axis_rows.text(across, position, as_text(row), transform=beside, ha="right", va="center",
+                           fontproperties=page.labels, fontsize=SIZE_NOTE, clip_on=False,
+                           color=colour if colour == COLOUR_HIGHLIGHT else COLOUR_TEXT)
+    page.write(LEFT_EDGE, bottom_of_rows + height_of_rows + 0.31,
+               "a   Time offset of each of the %d observatories with three nights or more" % len(shown),
+               page.title, SIZE_PANEL_TITLE)
+
+    # ---- panel b: residual against apparent motion for one observatory ------
+    motion = np.asarray(chosen["motion_arcsec_per_minute"], dtype=float)
+    residual = np.asarray(chosen["residual_arcsec"], dtype=float)
+    filled = np.asarray(chosen["filled"], dtype=bool)
+    for column, colour in ((0, COLOUR_RIGHT_ASCENSION), (1, COLOUR_DECLINATION)):
+        axis_dots.scatter(motion[~filled, column], residual[~filled, column], s=34, facecolors="white",
+                          edgecolors=colour, linewidths=1.2, zorder=2)
+        axis_dots.scatter(motion[filled, column], residual[filled, column], s=34, color=colour, alpha=0.75,
+                          linewidths=0, zorder=3)
+    widest = 1.12 * np.max(np.abs(motion))
+    highest = 1.15 * np.max(np.abs(residual))
+    line = np.array([-widest, widest])
+    slope = chosen["slope_seconds"] / 60.0                       # arcseconds of residual per arcsecond per minute
+    axis_dots.plot(line, slope * line, color=COLOUR_TEXT, linewidth=1.4, zorder=4)
+    axis_dots.axhline(0.0, color=COLOUR_GUIDE, linewidth=0.9, zorder=1)
+    axis_dots.axvline(0.0, color=COLOUR_GUIDE, linewidth=0.9, zorder=1)
+    axis_dots.set_xlim(-widest, widest)
+    axis_dots.set_ylim(-highest, highest)
+    end_of_line = min(0.80 * widest, 0.80 * highest / abs(slope)) if slope else 0.8 * widest
+    axis_dots.annotate("slope: %.1f seconds" % chosen["slope_seconds"],
+                       xy=(end_of_line, slope * end_of_line), xytext=(-10, 12 if slope >= 0 else -12),
+                       textcoords="offset points", ha="right", va="bottom" if slope >= 0 else "top",
+                       fontproperties=page.labels, fontsize=SIZE_NOTE, color=COLOUR_TEXT)
+    page.panel_title(axis_dots, "b   %s: residual against apparent motion" % chosen["code"])
+    axis_dots.set_xlabel("apparent motion of the asteroid in one angle (arcseconds per minute)",
+                         fontproperties=page.labels, fontsize=SIZE_AXIS_LABEL, labelpad=6)
+    axis_dots.set_ylabel("residual in that angle (arcseconds)", fontproperties=page.labels,
+                         fontsize=SIZE_AXIS_LABEL, labelpad=6)
+    page.style_ticks(axis_dots)
+
+    # ---- the legend of panel b and the meaning of the picture, in words ------
+    left_of_words = LEFT_EDGE + 0.02 + 5.5 + 0.75
+    top_of_words = bottom_of_dots + height_of_dots
+    for number, (text, colour) in enumerate((("right ascension, on the sky", COLOUR_RIGHT_ASCENSION),
+                                             ("declination", COLOUR_DECLINATION))):
+        level = top_of_words - 0.10 - 0.33 * number
+        page.figure.add_artist(plt.Line2D([(left_of_words + 0.08) / page.width], [level / page.height],
+                                          marker="o", markersize=7.5, color=colour, linewidth=0))
+        page.write(left_of_words + 0.30, level, text, page.labels, SIZE_NOTE)
+    page.write(left_of_words, top_of_words - 0.98, "One time offset fits both angles: the dots of\n"
+               "right ascension and of declination lie along\none straight line through zero.",
+               page.title, SIZE_PANEL_TITLE, va="top", linespacing=0.95)
+    page.write(left_of_words, top_of_words - 2.20, "The slope of that line is the time offset.\n"
+               "A positive slope: the asteroid stood at the\nmeasured place later than reported.",
+               page.title, SIZE_PANEL_TITLE, va="top", linespacing=0.95)
+    if chosen.get("sentence_about_open_dots"):
+        page.write(left_of_words, top_of_words - 3.42, chosen["sentence_about_open_dots"],
+                   page.title, SIZE_PANEL_TITLE, va="top", linespacing=0.95)
+
+    sentences = ["Bars in a: one standard error to each side.",
+                 "Residuals: against the orbit that all other observatories fix.",
+                 "Filled dots in b: %s." % chosen["text_of_filled"]]
+    if chosen["text_of_open"]:
+        sentences.append("Open dots: %s." % chosen["text_of_open"])
+    page.notes(sentences)
+    return page.save(folder, "time_offsets_of_the_observatories")

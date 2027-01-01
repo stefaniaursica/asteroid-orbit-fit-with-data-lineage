@@ -9,3 +9,4 @@ That workflow is the only writer of results/.
 One line per request: date, who asked, why.
 
 2026-12-30  Stefania Ursica  first run: started by the first upload of this file
+2027-01-01  Stefania Ursica  check of the reported times of every observatory, with the orbit of JPL as a judge from outside; residual figure with the times moved

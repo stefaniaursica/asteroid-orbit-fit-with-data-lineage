@@ -20,13 +20,19 @@ whole_run.py
     span went: into the fit, or left out with the observatory that made
     it. What Tudat writes by itself is shown under a label of its own.
 
+    Between the fit and the tables stand two checks. The first makes
+    sure that the weights mean what the information budget assumes. The
+    second tests the reported times of every observatory against the
+    motion of the asteroid on the sky (time_offsets_of_observatories.py).
+
     Tables, figures and reports are kept apart, each in a folder named
     after its subject:
 
         <results>/data/observations/          <results>/figures/residuals/
         <results>/data/orbit/                 <results>/figures/information_budget/
-        <results>/data/residuals/             <results>/reports/
-        <results>/data/information_budget/    <results>/lineage_record_of_the_orbit_fit.xml
+        <results>/data/residuals/             <results>/figures/reported_times/
+        <results>/data/information_budget/    <results>/reports/
+        <results>/data/reported_times/        <results>/lineage_record_of_the_orbit_fit.xml
 
 Author : Stefania Ursica
 Year   : 2026
@@ -43,6 +49,7 @@ from . import figures
 from . import information_budget as budget
 from . import lineage_record as lineage
 from . import orbit_fit_with_tudat as tudat_fit
+from . import time_offsets_of_observatories as clock
 from .printing import (lines_of_a_compiled_library_collected, say_fact, say_good, say_problem,
                        say_section, say_title, say_watch, say_why)
 
@@ -64,6 +71,24 @@ def approximate_date(seconds_since_j2000):
     """
     moment = datetime.datetime(2000, 1, 1, 12) + datetime.timedelta(seconds=float(seconds_since_j2000))
     return moment.strftime("%Y-%m-%d %H:%M")
+
+
+def day_in_words(seconds_since_j2000):
+    """The calendar day of a time in seconds since J2000, as in "19 June 2020"."""
+    moment = datetime.datetime(2000, 1, 1, 12) + datetime.timedelta(seconds=float(seconds_since_j2000))
+    return "%d %s" % (moment.day, moment.strftime("%B %Y"))
+
+
+def span_in_words(first_seconds, last_seconds):
+    """Two days as one span: "19 June to 19 October 2020", "24 to 30 November 2021"."""
+    first, last = day_in_words(first_seconds).split(" "), day_in_words(last_seconds).split(" ")
+    if first == last:
+        return " ".join(first)
+    if first[2] != last[2]:
+        return "%s to %s" % (" ".join(first), " ".join(last))
+    if first[1] != last[1]:
+        return "%s %s to %s" % (first[0], first[1], " ".join(last))
+    return "%s to %s" % (first[0], " ".join(last))
 
 
 def residuals_on_the_sky(fit):
@@ -215,6 +240,8 @@ def tables_of_the_fit(fit, names_of_observatories):
         "expected_error_declination_arcsec": expected_error[1::2] * ARCSECONDS_PER_RADIAN,
         "leverage": leverage[0::2] + leverage[1::2],
         "bits": bits_of_observation,
+        "motion_right_ascension_arcsec_per_minute": fit.apparent_motion[0::2] * to_sky * ARCSECONDS_PER_RADIAN * 60.0,
+        "motion_declination_arcsec_per_minute": fit.apparent_motion[1::2] * ARCSECONDS_PER_RADIAN * 60.0,
     }
 
     per_observatory = []
@@ -230,8 +257,261 @@ def tables_of_the_fit(fit, names_of_observatories):
             "bits_per_observation": group.bits / (group.number_of_rows // 2),
             "share_of_leverage_percent": 100.0 * group.share_of_leverage,
             "scatter_of_residuals_arcsec": float(np.sqrt(np.mean(squares) / 2.0)),
+            "typical_expected_error_arcsec": float(np.median(np.concatenate([
+                per_observation["expected_error_right_ascension_arcsec"][of_group],
+                per_observation["expected_error_declination_arcsec"][of_group]]))),
         })
     return {"observations": per_observation, "observatories": per_observatory, "scatter": scatter}
+
+
+def _signed(seconds):
+    return "%+.1f s" % seconds
+
+
+def _judgement(offset):
+    if not offset.can_be_judged:
+        return "too few nights to judge"
+    return "stands out" if offset.stands_out else "within its errors"
+
+
+def distance_in_formal_standard_errors(fit, state, other_state):
+    """
+    How far two sets of the six numbers lie apart, measured with the
+    covariance of the fit: 1 means one formal standard error along the
+    direction of the difference. Position and velocity are judged
+    together, so a difference along a direction that the observations
+    fix poorly counts for little.
+    """
+    difference = np.asarray(state, dtype=float) - np.asarray(other_state, dtype=float)
+    scale = fit.formal_errors
+    scaled_covariance = fit.covariance / np.outer(scale, scale)
+    scaled_difference = difference / scale
+    return float(np.sqrt(scaled_difference @ np.linalg.solve(scaled_covariance, scaled_difference)))
+
+
+def report_check_of_reported_times(fit, names_of_observatories, outside_orbit=None):
+    """
+    Test the reported times of every observatory against the motion of
+    the asteroid, say what was found, and prepare tables, figure and
+    summary lines.
+
+    Parameters
+    ----------
+    outside_orbit : dict, optional
+        An orbit that owes nothing to this fit, with the keys "name"
+        (how to call it in a sentence, for example "the orbit of JPL
+        (JPL#659)") and "state" (its six numbers at fit.epoch_of_state,
+        relative to the origin of the fit). An observatory that stands
+        out is then judged against that orbit as well, together with
+        every other observatory that observed in the same span of time.
+
+    Returns
+    -------
+    dict with the keys
+        "check"            CheckOfReportedTimes
+        "against_others"   residual of every observation against the orbit of the
+                           other observatories, on the sky, in arcseconds, shape (observations, 2)
+        "period"           period of observation of every observation within its observatory
+        "lines"            lines for the summary
+        "chosen"           what figures.draw_time_offsets needs for its panel b, or None
+        "rows"             one dict per observatory that can be judged, for panel a
+    """
+    say_section("Check: the reported times against the motion of the asteroid")
+    say_why("A wrong time looks like a wrong position along the apparent motion. Every observatory is compared with "
+            "the orbit")
+    say_why("that all the others fix, and one time offset is fitted to both angles of all its observations.")
+    to_sky = np.cos(fit.observed_angles[1::2])
+    check = clock.check_reported_times(fit.design_matrix, fit.weights, fit.final_residuals, fit.apparent_motion,
+                                       fit.observation_times, to_sky, fit.observatory_of_each_row)
+    against_others = np.column_stack([check.residuals_against_the_others[0::2] * to_sky,
+                                      check.residuals_against_the_others[1::2]]) * ARCSECONDS_PER_RADIAN
+    labels = np.array(fit.observatory_of_each_row)
+    judged, standing_out = check.judged, check.standing_out
+    position_error_km = float(np.linalg.norm(fit.formal_errors[0:3]) / 1000.0)
+    scatter_of_all = float(np.sqrt(np.mean(residuals_on_the_sky(fit)[:, -1] ** 2)) * ARCSECONDS_PER_RADIAN)
+
+    say_fact("observatories that can be judged", "%d of %d (observed on %d nights or more)"
+             % (len(judged), len(check.offsets), clock.FEWEST_NIGHTS_FOR_A_JUDGEMENT))
+    lines = ["reported times against the motion of the asteroid (offset: true time minus reported time;",
+             "every observatory against the orbit that all the others fix):",
+             "",
+             "    observatories that can be judged          %d of %d (observed on %d nights or more)"
+             % (len(judged), len(check.offsets), clock.FEWEST_NIGHTS_FOR_A_JUDGEMENT)]
+
+    against_outside = None
+    if outside_orbit is not None:
+        # The fit has settled, so a small change of the six numbers changes every computed angle by
+        # the design matrix times that change.
+        against_outside = fit.final_residuals - fit.design_matrix @ (outside_orbit["state"] - fit.estimated_state)
+    sky_of_each_row = np.ones(labels.size)
+    sky_of_each_row[0::2] = to_sky
+
+    def offset_against(residuals, rows):
+        """Offset of some rows against a given set of residuals: seconds, error between nights, observations, nights."""
+        residual, motion = (residuals * sky_of_each_row)[rows], (fit.apparent_motion * sky_of_each_row)[rows]
+        nights = clock.runs_between_gaps(fit.observation_times[rows][0::2],
+                                         clock.HOURS_WITHOUT_OBSERVATION_THAT_END_A_NIGHT * 3600.0)
+        return (clock.slope_through_zero(residual, motion),
+                clock.error_between_runs(residual, motion, np.repeat(nights, 2)),
+                int(rows.sum() // 2), int(np.unique(nights).size))
+
+    def tell(label, texts):
+        """One finding with its lines, on the printout and in the summary."""
+        say_fact("  " + label, texts[0])
+        for text in texts[1:]:
+            say_fact("", text)
+        lines.append("        " + label)
+        lines.extend("            " + text for text in texts)
+
+    residuals_with_times_moved = np.array(fit.final_residuals, dtype=float)
+    rows_with_times_moved = np.zeros(len(labels), dtype=bool)
+    moves = []                                   # every period whose times are moved, for the residual figure
+    for offset in standing_out:
+        name = names_of_observatories.get(offset.label, "")
+        headline = ("%s %s: %s, %.1f standard errors from zero (%d observations on %d nights)"
+                    % (offset.label, name, _signed(offset.offset_seconds), abs(offset.offset_in_standard_errors),
+                       offset.observations, offset.nights))
+        say_watch("stands out   " + headline)
+        lines += ["", "    stands out    " + headline, ""]
+        rows_of_observatory = labels == offset.label
+        for number, period in enumerate(offset.periods, start=1):
+            tell(span_in_words(period.first_time_seconds, period.last_time_seconds),
+                 ["%s, uncertain by %.1f s (%d observations on %d nights)"
+                  % (_signed(period.offset_seconds), period.standard_error_seconds, period.observations,
+                     period.nights),
+                  "scatter of its residuals %.3f arcseconds as reported, %.3f with its times moved by that offset"
+                  % (period.scatter_before_arcsec, period.scatter_after_arcsec)])
+            if not period.stands_out:
+                continue
+            rows = rows_of_observatory & (check.period_of_each_row == number)
+            rows_with_times_moved |= rows
+            moves.append({"code": offset.label, "offset_seconds": period.offset_seconds,
+                          "observations": period.observations,
+                          "span": span_in_words(period.first_time_seconds, period.last_time_seconds)})
+            new_residuals, change = clock.fit_with_times_moved(
+                fit.design_matrix, fit.weights, fit.final_residuals, fit.apparent_motion, rows,
+                period.offset_seconds)
+            residuals_with_times_moved, _ = clock.fit_with_times_moved(
+                fit.design_matrix, fit.weights, residuals_with_times_moved, fit.apparent_motion, rows,
+                period.offset_seconds)
+            new_on_sky = new_residuals.copy()
+            new_on_sky[0::2] *= to_sky
+            as_reported_on_sky = np.array(fit.final_residuals, dtype=float)
+            as_reported_on_sky[0::2] *= to_sky
+            texts = ["in the fit of all observatories these observations scatter by %.3f arcseconds, %.3f with them"
+                     % (np.sqrt(np.mean(as_reported_on_sky[rows] ** 2)) * ARCSECONDS_PER_RADIAN,
+                        np.sqrt(np.mean(new_on_sky[rows] ** 2)) * ARCSECONDS_PER_RADIAN),
+                     "scatter of all residuals %.4f arcseconds as reported, %.4f with them"
+                     % (scatter_of_all, np.sqrt(np.mean(new_on_sky ** 2)) * ARCSECONDS_PER_RADIAN),
+                     "the estimate moves by %.1f km" % (np.linalg.norm(change[0:3]) / 1000.0)]
+            if outside_orbit is not None:
+                moved_estimate = fit.estimated_state + change
+                texts.append("distance from %s: %.1f km as reported, %.1f km with them"
+                             % (outside_orbit["name"],
+                                np.linalg.norm((fit.estimated_state - outside_orbit["state"])[0:3]) / 1000.0,
+                                np.linalg.norm((moved_estimate - outside_orbit["state"])[0:3]) / 1000.0))
+                texts.append("the same in formal standard errors of the fit, position and velocity together: "
+                             "%.1f and %.1f"
+                             % (distance_in_formal_standard_errors(fit, fit.estimated_state, outside_orbit["state"]),
+                                distance_in_formal_standard_errors(fit, moved_estimate, outside_orbit["state"])))
+            tell("with these times moved by %s" % _signed(period.offset_seconds), texts)
+            if against_outside is not None:
+                seconds, error, observations, nights = offset_against(against_outside, rows)
+                tell("against " + outside_orbit["name"],
+                     ["%s, uncertain by %.1f s from night to night (%d observations on %d nights)"
+                      % (_signed(seconds), error, observations, nights)])
+                in_the_span = ((fit.observation_times >= period.first_time_seconds)
+                               & (fit.observation_times <= period.last_time_seconds))
+                texts = []
+                for other in sorted(set(labels) - {offset.label}):
+                    rows_of_other = (labels == other) & in_the_span
+                    if not rows_of_other.any():
+                        continue
+                    seconds, error, observations, nights = offset_against(against_outside, rows_of_other)
+                    if nights >= clock.FEWEST_NIGHTS_FOR_A_JUDGEMENT:
+                        texts.append("%-5s %s, uncertain by %.1f s (%d observations on %d nights)   %s"
+                                     % (other, _signed(seconds), error, observations, nights,
+                                        names_of_observatories.get(other, "")))
+                if texts:
+                    tell("others in the same span", texts)
+        tell("without this observatory",
+             ["the estimate moves by %.1f km (formal error of the position %.2f km)"
+              % (offset.movement_of_the_estimate_m / 1000.0, position_error_km)])
+
+    others = [offset for offset in judged if not offset.stands_out_somewhere]
+    if others:
+        farthest = max(offset.farthest_from_zero_in_standard_errors for offset in others)
+        text = ("%d observatories, every one within %.1f standard errors of zero, as a whole and in each period"
+                % (len(others), farthest))
+        if standing_out:
+            say_fact("the others", text)
+            lines += ["", "    the others                                " + text]
+            # Once the times that stand out are moved, every observatory is judged a second time.
+            second = clock.check_reported_times(
+                fit.design_matrix, fit.weights, residuals_with_times_moved, fit.apparent_motion,
+                fit.observation_times, to_sky, fit.observatory_of_each_row)
+            units = [(abs(unit.offset_in_standard_errors), unit) for again in second.judged
+                     for unit in [again] + list(again.periods) if unit.can_be_judged]
+            distance, unit = max(units, key=lambda pair: pair[0])
+            where = "%s on %d nights" % (unit.label, unit.nights)
+            if second.standing_out:
+                text = ("still standing out: %s; the farthest lies %.1f standard errors from zero (%s)"
+                        % (", ".join(again.label for again in second.standing_out), distance, where))
+                say_watch("second pass, with these times moved   " + text)
+            else:
+                text = ("no observatory stands out; the farthest lies %.1f standard errors from zero (%s)"
+                        % (distance, where))
+                say_fact("second pass, times moved", text)
+            lines.append("    second pass, with these times moved       " + text)
+        else:
+            say_good("no observatory stands out: " + text)
+            lines += ["", "    no observatory stands out                 " + text]
+    elif not judged:
+        say_watch("no observatory observed on enough nights, so the check has nothing to say")
+        lines += ["", "    no observatory observed on enough nights, so the check has nothing to say"]
+    lines += ["", "    stands out: %g standard errors or more from zero. The standard error counts the scatter"
+              % clock.STANDS_OUT_ABOVE_THIS_MANY_STANDARD_ERRORS,
+              "    between nights and the uncertainty of the orbit of the other observatories."]
+
+    rows = [{"code": offset.label, "name": names_of_observatories.get(offset.label, ""),
+             "offset_seconds": offset.offset_seconds, "standard_error_seconds": offset.standard_error_seconds,
+             "nights": offset.nights, "stands_out": offset.stands_out_somewhere} for offset in judged]
+    chosen = None
+    if judged:
+        first = judged[0]
+        of_first = labels[0::2] == first.label
+        period_of_first = check.period_of_each_row[0::2][of_first]
+        standing_periods = [number for number, period in enumerate(first.periods, start=1) if period.stands_out]
+        filled = np.isin(period_of_first, standing_periods) if standing_periods else np.ones(of_first.sum(), bool)
+        motion = np.column_stack([fit.apparent_motion[0::2] * to_sky,
+                                  fit.apparent_motion[1::2]])[of_first] * ARCSECONDS_PER_RADIAN * 60.0
+        residual = against_others[of_first]
+        moments = fit.observation_times[0::2][of_first]
+
+        def spans_of(numbers):
+            return " and ".join(span_in_words(moments[period_of_first == number].min(),
+                                              moments[period_of_first == number].max()) for number in numbers)
+        open_periods = [int(number) for number in np.unique(period_of_first) if number not in standing_periods]
+        chosen = {
+            "code": first.label, "name": names_of_observatories.get(first.label, ""),
+            "motion_arcsec_per_minute": motion, "residual_arcsec": residual, "filled": filled,
+            "slope_seconds": 60.0 * clock.slope_through_zero(residual[filled], motion[filled]),
+            "text_of_filled": (spans_of(standing_periods) if standing_periods
+                               else "all %d observations" % int(of_first.sum())),
+            "text_of_open": spans_of(open_periods) if standing_periods else "",
+        }
+        if standing_periods and open_periods and not any(first.periods[number - 1].stands_out
+                                                         for number in open_periods):
+            chosen["sentence_about_open_dots"] = ("The open dots are from another period of the\n"
+                                                  "same observatory. They need no offset.")
+    times_moved = None
+    if moves:
+        times_moved = {
+            "residual_right_ascension_arcsec": residuals_with_times_moved[0::2] * to_sky * ARCSECONDS_PER_RADIAN,
+            "residual_declination_arcsec": residuals_with_times_moved[1::2] * ARCSECONDS_PER_RADIAN,
+            "marked": rows_with_times_moved[0::2], "moves": moves}
+    return {"check": check, "against_others": against_others, "period": check.period_of_each_row[0::2],
+            "lines": lines, "chosen": chosen, "rows": rows, "times_moved": times_moved}
 
 
 def _write_csv(file_name, header, rows):
@@ -245,7 +525,8 @@ def _write_csv(file_name, header, rows):
 
 
 def write_products(fit, settings, names_of_observatories, results_folder, description,
-                   observation_products, parameters_of_observations, account_of_observations=None):
+                   observation_products, parameters_of_observations, account_of_observations=None,
+                   outside_orbit=None):
     """
     Write tables, figures, the summary and the lineage record of one fit.
 
@@ -265,11 +546,18 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
     account_of_observations : list of str, optional
         Lines for the summary that say where every observation of the
         span went, from account_for_every_observation.
+    outside_orbit : dict, optional
+        An orbit that owes nothing to this fit: "name", "state" (six
+        numbers at the epoch of the fit, relative to its origin),
+        "distance_km" (from the estimate, as a text for the summary) and
+        "parameters" (where it came from, for the record).
 
     Returns
     -------
     record : LineageRecord
     record_file : str
+    check : CheckOfReportedTimes
+        What the check of the reported times found.
     """
     tables = tables_of_the_fit(fit, names_of_observatories)
     per_observation, per_observatory = tables["observations"], tables["observatories"]
@@ -285,6 +573,8 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
         say_problem("The two disagree, so the information budget would rest on a wrong convention.")
         raise ArithmeticError("covariance of this project and of Tudat disagree by %.3e" % disagreement)
     say_good("both agree, the information budget rests on the same weights as the fit")
+
+    reported_times = report_check_of_reported_times(fit, names_of_observatories, outside_orbit)
 
     # ---- tables --------------------------------------------------------------
     say_section("Step 3 of 5: tables")
@@ -305,33 +595,84 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
         ["date_approximate_utc", "year", "observatory_code",
          "residual_right_ascension_on_the_sky_arcsec", "residual_declination_arcsec",
          "expected_error_right_ascension_on_the_sky_arcsec", "expected_error_declination_arcsec",
-         "leverage_of_both_angles", "information_bits"],
+         "leverage_of_both_angles", "information_bits",
+         "apparent_motion_right_ascension_on_the_sky_arcsec_per_minute",
+         "apparent_motion_declination_arcsec_per_minute",
+         "residual_against_the_orbit_of_the_other_observatories_right_ascension_on_the_sky_arcsec",
+         "residual_against_the_orbit_of_the_other_observatories_declination_arcsec",
+         "period_of_observation_of_this_observatory"],
         [[per_observation["date"][index], "%.6f" % per_observation["year"][index],
           per_observation["observatory"][index],
           "%.5f" % per_observation["residual_right_ascension_arcsec"][index],
           "%.5f" % per_observation["residual_declination_arcsec"][index],
           "%.5f" % per_observation["expected_error_right_ascension_arcsec"][index],
           "%.5f" % per_observation["expected_error_declination_arcsec"][index],
-          "%.8f" % per_observation["leverage"][index], "%.8f" % per_observation["bits"][index]]
+          "%.8f" % per_observation["leverage"][index], "%.8f" % per_observation["bits"][index],
+          "%.5f" % per_observation["motion_right_ascension_arcsec_per_minute"][index],
+          "%.5f" % per_observation["motion_declination_arcsec_per_minute"][index],
+          "%.5f" % reported_times["against_others"][index, 0],
+          "%.5f" % reported_times["against_others"][index, 1],
+          "%d" % reported_times["period"][index]]
          for index in range(len(per_observation["date"]))])
 
     budget_file = _write_csv(
         os.path.join(data, "information_budget", "information_budget_per_observatory.csv"),
         ["observatory_code", "observatory_name", "observations_in_the_fit", "information_bits",
          "information_bits_per_observation", "share_of_leverage_percent",
-         "scatter_of_residuals_arcsec"],
+         "scatter_of_residuals_arcsec", "typical_expected_error_arcsec"],
         [[row["code"], row["name"], row["observations"], "%.6f" % row["bits"],
           "%.8f" % row["bits_per_observation"], "%.4f" % row["share_of_leverage_percent"],
-          "%.5f" % row["scatter_of_residuals_arcsec"]] for row in per_observatory])
+          "%.5f" % row["scatter_of_residuals_arcsec"], "%.5f" % row["typical_expected_error_arcsec"]]
+         for row in per_observatory])
+
+    def number(value, pattern):
+        return pattern % value if np.isfinite(value) else ""
+
+    def judgement_of_observatory(offset):
+        if offset.stands_out_somewhere and not offset.stands_out:
+            return "stands out in one of its periods"
+        return _judgement(offset)
+
+    def row_of_offset(offset):
+        return [offset.observations, offset.nights,
+                approximate_date(offset.first_time_seconds), approximate_date(offset.last_time_seconds),
+                "%.3f" % offset.typical_motion_arcsec_per_minute, "%.3f" % offset.offset_seconds,
+                number(offset.standard_error_seconds, "%.3f"), number(offset.error_between_nights_seconds, "%.3f"),
+                "%.3f" % offset.error_from_the_orbit_seconds, number(offset.offset_in_standard_errors, "%.2f"),
+                "%.5f" % offset.scatter_before_arcsec, "%.5f" % offset.scatter_after_arcsec, _judgement(offset)]
+    columns_of_offset = [
+        "observations", "nights", "first_observation_approximate_utc", "last_observation_approximate_utc",
+        "typical_apparent_motion_arcsec_per_minute", "time_offset_seconds_true_minus_reported",
+        "standard_error_seconds", "error_between_nights_seconds", "error_from_the_orbit_of_the_others_seconds",
+        "offset_in_standard_errors", "scatter_against_the_orbit_of_the_others_arcsec",
+        "scatter_with_times_moved_by_the_offset_arcsec", "judgement"]
+    offsets_of_check = reported_times["check"].offsets
+    offset_file = _write_csv(
+        os.path.join(data, "reported_times", "time_offset_of_every_observatory.csv"),
+        ["observatory_code", "observatory_name"] + columns_of_offset
+        + ["movement_of_the_estimate_without_this_observatory_km"],
+        [[offset.label, names_of_observatories.get(offset.label, "")] + row_of_offset(offset)[:-1]
+         + [judgement_of_observatory(offset), "%.3f" % (offset.movement_of_the_estimate_m / 1000.0)]
+         for offset in offsets_of_check])
+    period_file = _write_csv(
+        os.path.join(data, "reported_times", "time_offset_in_every_period_of_observation.csv"),
+        ["observatory_code", "period_of_observation"] + columns_of_offset,
+        [[offset.label, index] + row_of_offset(period)
+         for offset in offsets_of_check for index, period in enumerate(offset.periods, start=1)])
 
     # ---- figures -------------------------------------------------------------
     say_section("Step 4 of 5: figures")
     residual_figure, _ = figures.draw_residuals(
         os.path.join(figure_folder, "residuals"), description, tables["scatter"],
         per_observation["year"], per_observation["residual_right_ascension_arcsec"],
-        per_observation["residual_declination_arcsec"])
+        per_observation["residual_declination_arcsec"], times_moved=reported_times["times_moved"])
     budget_figure, _ = figures.draw_information_budget(
         os.path.join(figure_folder, "information_budget"), description, per_observatory)
+    offset_figure = None
+    if reported_times["chosen"] is not None:
+        offset_figure, _ = figures.draw_time_offsets(
+            os.path.join(figure_folder, "reported_times"), description, reported_times["rows"],
+            reported_times["chosen"])
 
     # ---- summary -------------------------------------------------------------
     say_section("Summary")
@@ -360,6 +701,7 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
         "formal error of the position (all three axes)      %.2f km" % position_error_km,
         "formal error of the velocity (all three axes)      %.4f mm/s"
         % float(np.linalg.norm(fit.formal_errors[3:6]) * 1000.0),
+    ] + ([outside_orbit["distance_km"]] if outside_orbit is not None and outside_orbit.get("distance_km") else []) + [
         "check of the weights against the covariance of Tudat: largest relative difference %.2e" % disagreement,
         "",
         "the most informative observatories (bits: how many times the volume of the uncertainty",
@@ -378,7 +720,8 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
                  sum(row["share_of_leverage_percent"] for row in per_observatory[:ten_percent])),
               "leverage with %.1f percent of the observations"
               % (100.0 * sum(row["observations"] for row in per_observatory[:ten_percent])
-                 / number_of_observations)]
+                 / number_of_observations),
+              ""] + reported_times["lines"]
     summary_file = os.path.join(results_folder, "reports", "summary_of_the_orbit_fit.txt")
     os.makedirs(os.path.dirname(summary_file), exist_ok=True)
     with open(summary_file, "w") as summary:
@@ -421,14 +764,39 @@ def write_products(fit, settings, names_of_observatories, results_folder, descri
     record.add_file_product("figure_of_information_budget", "figure",
                             "The most informative observatories; information against number of observations.",
                             budget_figure, derived_from=["information_budget"])
+    ancestors_of_check = ["residuals", "orbit_estimate"]
+    if outside_orbit is not None and outside_orbit.get("parameters"):
+        record.add_settings_product(
+            "orbit_from_outside", "orbit of another source",
+            "An orbit that owes nothing to this fit, used to judge the observatories that stand out.",
+            outside_orbit["parameters"])
+        ancestors_of_check.append("orbit_from_outside")
+    record.add_file_product(
+        "time_offsets", "check of reported times",
+        "Time offset of every observatory, each against the orbit that all the others fix.",
+        offset_file, derived_from=ancestors_of_check,
+        parameters={"stands_out_above_standard_errors": clock.STANDS_OUT_ABOVE_THIS_MANY_STANDARD_ERRORS,
+                    "fewest_nights_for_a_judgement": clock.FEWEST_NIGHTS_FOR_A_JUDGEMENT,
+                    "hours_without_observation_that_end_a_night": clock.HOURS_WITHOUT_OBSERVATION_THAT_END_A_NIGHT,
+                    "days_without_observation_that_end_a_period": clock.DAYS_WITHOUT_OBSERVATION_THAT_END_A_PERIOD,
+                    "observatories_that_stand_out": ", ".join(
+                        offset.label for offset in reported_times["check"].standing_out) or "none"})
+    record.add_file_product(
+        "time_offsets_by_period", "check of reported times",
+        "Time offset of every observatory in each of its periods of observation.",
+        period_file, derived_from=["residuals", "orbit_estimate"])
+    if offset_figure is not None:
+        record.add_file_product("figure_of_time_offsets", "figure",
+                                "Time offset of every observatory; residual against apparent motion for one.",
+                                offset_figure, derived_from=["time_offsets", "residuals"])
     record.add_file_product("summary", "report", "The main numbers of the run in words.", summary_file,
-                            derived_from=["orbit_estimate", "information_budget"])
+                            derived_from=["orbit_estimate", "information_budget", "time_offsets"])
     record_file = os.path.join(results_folder, NAME_OF_RECORD)
     record.write_xml(record_file)
     say_fact("record written", record_file)
     say_fact("products in the record", "%d" % len(record.products))
     report_schema_check(record_file)
-    return record, record_file
+    return record, record_file, reported_times["check"]
 
 
 def report_schema_check(record_file):
@@ -558,15 +926,32 @@ def run_on_real_observations(target_number, first_day, last_day, iterations, res
     say_fact("estimate off by", "%.2f km from the SPICE ephemeris"
              % fit.distance_from_reference_km(fit.estimated_state))
 
+    outside_orbit = None
+    try:
+        relative_to_the_sun, where_from = mpc.state_from_jpl_horizons(target_number, fit.epoch_of_state)
+        name = "the orbit of JPL" + (" (%s)" % where_from["orbit_solution"]
+                                     if where_from["orbit_solution"].startswith("JPL#") else "")
+        state_of_jpl = relative_to_the_sun + tudat_fit.state_of_the_sun(fit.epoch_of_state)
+        distance = float(np.linalg.norm((fit.estimated_state - state_of_jpl)[0:3]) / 1000.0)
+        say_fact("estimate off by", "%.1f km from %s, relative to the Sun" % (distance, name))
+        where_from.update({"%s_relative_to_the_sun" % axis: repr(float(value))
+                           for axis, value in zip(tudat_fit.NAMES_OF_PARAMETERS, relative_to_the_sun)})
+        outside_orbit = {"name": name, "state": state_of_jpl, "parameters": where_from,
+                         "distance_km": "estimate, distance from %s, relative to the Sun   %.1f km"
+                                        % (name, distance)}
+    except Exception as reason:                         # a comparison from outside: the run goes on without it
+        say_watch("JPL Horizons could not be asked for its orbit (%s: %s); the run goes on without that comparison"
+                  % (type(reason).__name__, reason))
+
     parameters = {"source": "Minor Planet Center, through tudatpy.data.mpc.BatchMPC",
                   "target_number": target_number,
                   "first_day": first_day.strftime("%Y-%m-%d"), "last_day": last_day.strftime("%Y-%m-%d"),
                   "moment_of_download_utc": moment_of_download,
                   "observations_in_the_span": len(table)}
     parameters.update(mpc.PREPARATION_OF_OBSERVATIONS)
-    record, record_file = write_products(fit, settings, mpc.names_of_observatories(batch), results_folder,
-                                         description, observation_products, parameters,
-                                         account_of_observations=account)
+    record, record_file, _ = write_products(fit, settings, mpc.names_of_observatories(batch), results_folder,
+                                            description, observation_products, parameters,
+                                            account_of_observations=account, outside_orbit=outside_orbit)
     return 0 if verify_record(record_file) else 1
 
 
@@ -594,14 +979,24 @@ NAMES_OF_MADE_UP_OBSERVATORIES = {
 }
 
 
-def run_on_simulated_observations(results_folder, years=2.5, iterations=5, error_scale=1.0):
+def run_on_simulated_observations(results_folder, years=2.5, iterations=5, error_scale=1.0, wrong_clock=None):
     """
     A test of the method: eight made up observatories observe an asteroid
     whose true path is known, then the whole run is applied. Because the
     truth is known, the printout can say how far the estimate is from it.
     Nothing written by this run is a result of the project. Returns 0 on success.
+
+    Parameters
+    ----------
+    wrong_clock : tuple (name of a made up observatory, seconds), optional
+        Gives that observatory a clock error: it reports every time this
+        many seconds too early. The run then succeeds only if the check
+        of reported times names this observatory alone, with an offset
+        that agrees with the made up one.
     """
     description = "METHOD TEST with simulated observations of a known path, eight made up observatories"
+    if wrong_clock is not None:
+        description += ", %s reports its times %g s too early" % wrong_clock
     say_title("Orbit fit with data lineage: " + description)
 
     say_section("Step 1 of 5: simulated observations")
@@ -617,9 +1012,13 @@ def run_on_simulated_observations(results_folder, years=2.5, iterations=5, error
         tudat_fit.add_observatory(bodies, name, altitude, np.radians(latitude), np.radians(longitude))
         times[name] = start + span * np.linspace(begin, end, count)
         errors[name] = error_scale * error_arcsec / ARCSECONDS_PER_RADIAN
-    collection = tudat_fit.simulate_observations(bodies, settings, times, errors)
+    collection = tudat_fit.simulate_observations(
+        bodies, settings, times, errors,
+        seconds_reported_too_early=None if wrong_clock is None else {wrong_clock[0]: wrong_clock[1]})
     say_fact("observations simulated", "%d from %d observatories"
              % (len(collection.concatenated_times) // 2, len(times)))
+    if wrong_clock is not None:
+        say_fact("a clock made wrong on purpose", "%s reports every time %g seconds too early" % wrong_clock)
 
     observation_folder = os.path.join(results_folder, "data", "observations")
     observation_file = _write_csv(
@@ -638,10 +1037,31 @@ def run_on_simulated_observations(results_folder, years=2.5, iterations=5, error
     say_fact("formal error of the position", "%.3f km" % (np.linalg.norm(fit.formal_errors[0:3]) / 1000.0))
 
     parameters = {"source": "simulated with Tudat for a test of the method",
-                  "observatories": ", ".join(times), "years": years, "error_scale": error_scale}
-    record, record_file = write_products(
+                  "observatories": ", ".join(times), "years": years, "error_scale": error_scale,
+                  "clock_made_wrong": "none" if wrong_clock is None else "%s reports %g s too early" % wrong_clock}
+    record, record_file, check = write_products(
         fit, settings, NAMES_OF_MADE_UP_OBSERVATORIES, results_folder, description,
         [("observations", "simulated observation table",
           "Simulated angles of a known path, for a test of the method only.", observation_file)],
-        parameters)
-    return 0 if verify_record(record_file) else 1
+        parameters, outside_orbit={"name": "the true path", "state": fit.reference_state})
+    record_is_good = verify_record(record_file)
+    if wrong_clock is None:
+        return 0 if record_is_good else 1
+
+    say_section("Did the check find the clock that was made wrong?")
+    found = [offset for offset in check.standing_out]
+    names_found = [offset.label for offset in found]
+    if names_found != [wrong_clock[0]]:
+        say_problem("The check names %s, but the clock of %s was made wrong."
+                    % (", ".join(names_found) or "no observatory", wrong_clock[0]))
+        return 1
+    distance = abs(found[0].offset_seconds - wrong_clock[1]) / found[0].standard_error_seconds
+    say_fact("made wrong by", "%+.1f s" % wrong_clock[1])
+    say_fact("found by the check", "%+.1f s, uncertain by %.1f s" % (found[0].offset_seconds,
+                                                                     found[0].standard_error_seconds))
+    if distance > 3.0:
+        say_problem("The offset found lies %.1f standard errors from the one that was made." % distance)
+        return 1
+    say_good("the check names %s alone, and its offset lies %.1f standard errors from the made up one"
+             % (wrong_clock[0], distance))
+    return 0 if record_is_good else 1

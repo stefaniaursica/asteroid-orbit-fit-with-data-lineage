@@ -11,12 +11,13 @@ Minor Planet Center                         observations_from_mpc.py
 observation collection of Tudat
    │  fit_and_report, fit_orbit             whole_run.py, orbit_fit_with_tudat.py
    ▼
-OrbitFit: estimate, residuals, design matrix, weights
+OrbitFit: estimate, residuals, design matrix, weights, apparent motion
    │  account_for_every_observation         whole_run.py: where every observation of the span went
+   │  report_check_of_reported_times        whole_run.py, time_offsets_of_observatories.py
    │  tables_of_the_fit                     whole_run.py, information_budget.py
    ▼
-tables: orbit, residuals, information of every observation and observatory
-   │  draw_residuals, draw_information_budget         figures.py
+tables: orbit, residuals, information of every observation and observatory, time offsets
+   │  draw_residuals, draw_information_budget, draw_time_offsets         figures.py
    ▼
 figures and summary
    │  write_products, verify_record         whole_run.py, lineage_record.py
@@ -24,7 +25,7 @@ figures and summary
 lineage record in XML, checked against the schema, verified once
 ```
 
-## Six ideas the code rests on
+## The ideas the code rests on
 
 | Idea | In one sentence |
 |---|---|
@@ -34,6 +35,8 @@ lineage record in XML, checked against the schema, verified once
 | design matrix | one row per measured angle, one column per number of the state: how much that angle changes per unit change of that number |
 | weight | one divided by the squared expected error of a measurement; a precise measurement counts more |
 | covariance | the uncertainty of the six numbers and how their errors go together; for least squares it is the inverse of H' H, with H the weighted design matrix |
+| apparent motion | how fast the computed angle changes with time, as seen from the observatory, in arcseconds per minute |
+| time offset | true time minus reported time of an observation; it shows as a residual equal to the apparent motion times the offset |
 
 ## information_budget.py
 
@@ -78,6 +81,9 @@ lineage record in XML, checked against the schema, verified once
 
 **`as_observation_collection`** hands the batch to Tudat, with the weights and the corrections of star catalogues switched on.
 
+**`state_from_jpl_horizons`** asks the Horizons service of JPL where it places the asteroid at the starting moment of the fit, relative to the Sun. **`read_state_from_answer_of_horizons`** takes the six numbers and the number of the orbit solution out of the text that comes back.
+*Question:* why relative to the Sun? The planetary ephemerides of Tudat (INPOP19a) and of JPL (DE441) place the centre of mass of the solar system 22 km apart at that moment. Relative to the Sun the two orbits can be compared without that difference.
+
 ## orbit_fit_with_tudat.py
 
 **`FitSettings`** holds every choice of the fit and can write itself as text for the record.
@@ -93,7 +99,26 @@ lineage record in XML, checked against the schema, verified once
 **`OrbitFit.largest_disagreement_with_tudat_covariance`** recomputes the formal errors from design matrix and weights and compares them with those of Tudat.
 *Question:* why is this check needed? The budget multiplies each row of the design matrix by the square root of its weight. If Tudat meant something else by "weight", every bit would be wrong while every number still looked plausible. The check ties the budget to the fit.
 
-**`simulate_observations`** makes observations of a known path for the tests.
+**`apparent_motion_of_each_row`** lets the model of Tudat compute the two angles one minute before and one minute after every observation, with the fitted orbit, and divides the difference by the two minutes between them.
+*Question:* why not take the motion from the design matrix? The design matrix says how an angle changes when the starting numbers change. How it changes while time passes is another derivative, and it also holds the rotation of the Earth under the observatory.
+
+**`simulate_observations`** makes observations of a known path for the tests. With `seconds_reported_too_early` an observatory observes later than it reports, which is a clock error with a known size.
+
+## time_offsets_of_observatories.py
+
+**`runs_between_gaps`** numbers observations by night, or by period of observation, from the pauses between them alone.
+
+**`slope_through_zero`** is the time offset: the slope of the straight line through zero of residual against apparent motion.
+
+**`error_between_runs`** leaves out one night at a time and takes the spread of the slopes as the standard error (a jackknife).
+*Question:* why not the usual error of a least squares slope? That error assumes that every observation errs on its own. Four exposures of one night share stars, air and settings. For ZTF the usual error is 0.3 s and the error from night to night 0.6 s.
+
+**`orbit_without_a_group`** gives the change of the six numbers when a group of rows leaves the fit, from the design matrix and the residuals alone.
+*Question:* why is that allowed without a second fit? At the end of a least squares fit the weighted residuals stand at right angles to the design matrix. Taking rows away breaks that by an amount that is known, and one linear step restores it. On the real observations this step and a second fit without ZTF differ by 0.1 m.
+
+**`check_reported_times`** judges every observatory against the orbit of the others, as a whole and in each of its periods, and adds to the error between nights what the uncertainty of that orbit could contribute.
+
+**`fit_with_times_moved`** says what the fit would give if the reported times of some rows were moved by an offset.
 
 ## whole_run.py
 
@@ -105,6 +130,11 @@ lineage record in XML, checked against the schema, verified once
 **`account_for_every_observation`** says how many observations of the span entered the fit and which observatories the others belong to, and returns the same account as lines for the summary. It says so when the numbers do not add up.
 
 **`tables_of_the_fit`** brings the two rows of each observation, right ascension and declination, together again, and computes leverage and bits of every observation and every observatory.
+
+**`report_check_of_reported_times`** runs the check, names every observatory that stands out with its periods, and judges it a second time against an orbit from outside (the orbit of JPL in the real run, the true path in the method test), together with every other observatory of the same span. It then moves the times that stand out and judges all observatories once more.
+*Question:* what does the second pass show? An error of one observatory bends the orbit that judges the others. Once its times are moved, the others should agree. On the real observations the largest value falls from 4.3 to 3.3 standard errors.
+
+**`distance_in_formal_standard_errors`** measures how far two sets of the six numbers lie apart with the covariance of the fit, position and velocity together.
 
 **`write_products`** writes tables, figures and summary, then builds the lineage record in the order of derivation and checks it against the schema.
 
@@ -123,9 +153,11 @@ lineage record in XML, checked against the schema, verified once
 
 **`Page`** is one figure with its title, the description of the run and one line of notes, measured in inches from the lower left corner. Its method `legend_of_dots` puts a legend above the right end of a panel and shrinks it until it keeps clear of the panel title.
 
-**`draw_residuals`** draws the scatter at each repetition and the residuals after the fit. A value beyond the frame is drawn at the edge of the frame as a triangle that points outwards, and the line of notes says how many there are.
+**`draw_residuals`** draws the scatter at each repetition and the residuals after the fit. When the check of the reported times moved the times of some observations, it rings those observations and adds a third panel: the residuals of the same fit repeated with the times moved, in the same frame, with a short text beside it that gives the scatter before and after. `plain_numbers_on_a_logarithmic_axis` writes the ticks of a logarithmic axis as 0.01, 1, 100, in the typeface of every other number. A value beyond the frame is drawn at the edge of the frame as a triangle that points outwards, and the line of notes says how many there are.
 
 **`draw_information_budget`** draws the most informative observatories as bars with their numbers in columns beside them, and every observatory as one dot, information against number of observations.
+
+**`draw_time_offsets`** draws the offset of every observatory that can be judged with one standard error to each side, the most certain on top, and for one observatory the residual against the apparent motion, both angles in one panel.
 
 **`_label_dots_without_overlap`** writes a code beside each of the most informative dots, at the first place around the dot where it meets neither another code nor another of these dots.
 
@@ -135,7 +167,9 @@ lineage record in XML, checked against the schema, verified once
 
 **`tests/test_lineage_record.py`** checks the rules of the data model and the schema.
 
-**`tests/test_orbit_fit_on_simulated_observations.py`** checks the fit and the whole run on a path that is known.
+**`tests/test_time_offsets_of_observatories.py`** checks the check of the reported times on made up fits whose clock errors are known. It needs NumPy alone.
+
+**`tests/test_orbit_fit_on_simulated_observations.py`** checks the fit and the whole run on a path that is known, the apparent motion against an independent simulation, the whole run with one clock made wrong, and the reader of the answer of JPL Horizons.
 
 **`tests/test_printout_and_account_of_observations.py`** checks the collector of Tudat's lines and the account of the observations on made up cases with a known answer.
 

@@ -136,7 +136,9 @@ def test_whole_run_writes_everything_and_the_record_verifies(tmp_path, capfd):
     record = lineage.LineageRecord.read_xml(record_file)
     assert [product.identifier for product in record.products] == [
         "observations", "model_of_the_motion", "orbit_estimate", "residuals", "information_budget",
-        "figure_of_residuals", "figure_of_information_budget", "summary"]
+        "figure_of_residuals", "figure_of_information_budget", "time_offsets", "time_offsets_by_period",
+        "figure_of_time_offsets", "summary"]
+    assert record.ancestors_of("figure_of_time_offsets")[:2] == ["time_offsets", "residuals"]
     assert record.ancestors_of("figure_of_information_budget") == [
         "information_budget", "orbit_estimate", "observations", "model_of_the_motion"]
     assert all(state.state == lineage.STATE_UNCHANGED for state in record.verify("."))
@@ -150,3 +152,99 @@ def test_whole_run_writes_everything_and_the_record_verifies(tmp_path, capfd):
     assert states["model_of_the_motion"] == lineage.STATE_UNCHANGED
     assert states["orbit_estimate"] == lineage.STATE_OUT_OF_DATE
     assert states["figure_of_information_budget"] == lineage.STATE_OUT_OF_DATE
+    assert states["time_offsets"] == lineage.STATE_OUT_OF_DATE
+    assert states["figure_of_time_offsets"] == lineage.STATE_OUT_OF_DATE
+
+
+# --------------------------------------------------------------------------
+#  the apparent motion and the check of the reported times
+# --------------------------------------------------------------------------
+
+def test_apparent_motion_is_the_change_of_the_computed_angle_with_time(fit_without_errors):
+    """
+    Without errors the fitted orbit is the true one, so the angles one
+    minute before and one minute after an observation can be simulated
+    independently and compared with the motion that the fit reports.
+    """
+    fit = fit_without_errors
+    assert fit.apparent_motion.shape == fit.observation_times.shape
+    assert np.all(np.isfinite(fit.apparent_motion))
+
+    tudat_fit.load_ephemerides()
+    bodies = tudat_fit.create_solar_system()
+    settings = tudat_fit.FitSettings(iterations=5)
+    bodies.create_empty_body(settings.target_name)
+    altitude, latitude, longitude, times = THREE_MADE_UP_OBSERVATORIES["north"]
+    tudat_fit.add_observatory(bodies, "north", altitude, latitude, longitude)
+    chosen = times[10:20]
+    step = 60.0
+    both = tudat_fit.simulate_observations(bodies, settings, {"north": np.sort(np.concatenate([chosen - step,
+                                                                                               chosen + step]))},
+                                           {"north": 0.0})
+    angles = np.array(both.concatenated_observations, dtype=float).reshape(-1, 2)
+    rate = (angles[1::2] - angles[0::2]) / (2.0 * step)
+
+    of_north = np.array(fit.observatory_of_each_row) == "north"
+    reported = fit.apparent_motion[of_north].reshape(-1, 2)[10:20]
+    assert np.allclose(reported, rate, rtol=1e-4, atol=1e-13)
+    assert np.all(np.abs(rate).max(axis=1) > 1e-9)             # the asteroid does move
+
+
+def test_whole_run_finds_a_clock_that_was_made_wrong(tmp_path, capsys):
+    """One made up observatory reports its times 20 seconds too early: the run must name it alone."""
+    folder = str(tmp_path / "method_test_with_a_wrong_clock")
+    assert whole_run.run_on_simulated_observations(folder, years=1.5, iterations=5, wrong_clock=("EEE", 20.0)) == 0
+    printed = capsys.readouterr().out
+    assert "the check names EEE alone" in printed
+    table = os.path.join(folder, "data", "reported_times", "time_offset_of_every_observatory.csv")
+    with open(table) as handle:
+        rows = [line.rstrip("\n").split(",") for line in handle]
+    header = rows[0]
+    of_code = {row[0]: row for row in rows[1:]}
+    judgement = header.index("judgement")
+    offset = header.index("time_offset_seconds_true_minus_reported")
+    error = header.index("standard_error_seconds")
+    assert of_code["EEE"][judgement] == "stands out"
+    assert abs(float(of_code["EEE"][offset]) - 20.0) < 3.0 * float(of_code["EEE"][error])
+    assert all(of_code[code][judgement] != "stands out" for code in of_code if code != "EEE")
+    assert os.path.isfile(os.path.join(folder, "figures", "reported_times", "time_offsets_of_the_observatories.png"))
+
+
+def test_whole_run_names_no_observatory_when_every_clock_is_right(tmp_path, capsys):
+    folder = str(tmp_path / "method_test")
+    assert whole_run.run_on_simulated_observations(folder, years=1.5, iterations=5) == 0
+    assert "no observatory stands out" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------
+#  the answer of JPL Horizons
+# --------------------------------------------------------------------------
+
+ANSWER_OF_HORIZONS = """API VERSION: 1.2
+*******************************************************************************
+Target body name: 433 Eros (A898 PA)              {source: JPL#659}
+Center body name: Sun (10)                        {source: DE441}
+Reference frame : ICRF
+*******************************************************************************
+$$SOE
+2458208.641290758 = A.D. 2018-Mar-31 03:23:27.5215 TDB
+ X = 1.645750325547343E+08 Y =-1.934687655656630E+08 Z =-8.015113674646634E+07
+ VX= 1.486773503874421E+01 VY= 9.897754652000335E+00 VZ= 8.306921894347676E+00
+$$EOE
+*******************************************************************************
+"""
+
+
+def test_the_answer_of_jpl_horizons_is_read_in_metres_with_its_solution():
+    from orbit_fit_with_lineage import observations_from_mpc as mpc
+    state, solution = mpc.read_state_from_answer_of_horizons(ANSWER_OF_HORIZONS)
+    assert solution == "JPL#659"
+    assert state[0] == pytest.approx(1.645750325547343e11, rel=1e-15)
+    assert state[1] == pytest.approx(-1.934687655656630e11, rel=1e-15)
+    assert state[5] == pytest.approx(8306.921894347676, rel=1e-15)
+
+
+def test_an_answer_of_jpl_horizons_without_a_table_is_refused_in_words():
+    from orbit_fit_with_lineage import observations_from_mpc as mpc
+    with pytest.raises(ValueError, match="holds no table"):
+        mpc.read_state_from_answer_of_horizons("No matches found for the object asked.")

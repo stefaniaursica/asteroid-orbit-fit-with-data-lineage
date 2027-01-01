@@ -38,6 +38,14 @@ The fit
     how much it would change per unit change of each starting number.
     The information budget is computed from that matrix.
 
+The apparent motion
+-------------------
+    After the fit, the computed angle of every observation is taken once
+    more, one minute before and one minute after the reported time. The
+    difference tells how fast the asteroid moved on the sky as seen from
+    that observatory at that moment. The check of the reported times
+    (time_offsets_of_observatories.py) rests on this motion.
+
 Author : Stefania Ursica
 Year   : 2026
 """
@@ -48,7 +56,7 @@ import numpy as np
 from tudatpy import estimation
 from tudatpy.astro import element_conversion
 from tudatpy.dynamics import environment_setup, parameters_setup, propagation_setup
-from tudatpy.estimation import estimation_analysis, observable_models_setup, observations_setup
+from tudatpy.estimation import estimation_analysis, observable_models_setup, observations, observations_setup
 from tudatpy.interface import spice
 
 FRAME_ORIGIN = "SSB"                 # the centre of mass of the solar system
@@ -58,6 +66,7 @@ ATTRACTING_BODIES = ("Sun", "Mercury", "Venus", "Earth", "Moon", "Mars",
 NAMES_OF_PARAMETERS = ("x", "y", "z", "vx", "vy", "vz")
 SECONDS_PER_DAY = 86400.0
 SECONDS_PER_JULIAN_YEAR = 365.25 * SECONDS_PER_DAY
+SECONDS_AROUND_AN_OBSERVATION_FOR_ITS_MOTION = 60.0    # the computed angle is taken this long before and after
 
 
 @dataclass
@@ -151,6 +160,11 @@ class OrbitFit:
     covariance, correlations : numpy.ndarray, shape (6, 6)
     formal_errors : numpy.ndarray, shape (6,)
         As returned by Tudat for the weights the observations carried.
+    apparent_motion : numpy.ndarray, shape (rows,)
+        How fast the computed angle of every row changes with time, as
+        seen from the observatory of that row, in radians per second.
+        For a row of right ascension this is the change of the right
+        ascension itself, before the cosine of the declination.
     """
     epoch_of_state: float
     reference_state: np.ndarray
@@ -166,6 +180,7 @@ class OrbitFit:
     covariance: np.ndarray
     correlations: np.ndarray
     formal_errors: np.ndarray
+    apparent_motion: np.ndarray
 
     @property
     def final_residuals(self):
@@ -264,6 +279,11 @@ def reference_state_from_spice(settings, epoch):
         settings.spice_identifier, FRAME_ORIGIN, FRAME_ORIENTATION, "NONE", epoch))
 
 
+def state_of_the_sun(epoch):
+    """Position and velocity of the centre of the Sun relative to FRAME_ORIGIN, from the SPICE files of Tudat."""
+    return np.array(spice.get_body_cartesian_state_at_epoch("Sun", FRAME_ORIGIN, FRAME_ORIENTATION, "NONE", epoch))
+
+
 def perturbed_first_guess(settings, reference_state):
     """The ephemeris state moved by a random amount along every axis, as in the Tudat example."""
     generator = np.random.default_rng(seed=settings.seed_of_first_guess)
@@ -284,6 +304,64 @@ def observatory_of_each_row(observation_collection):
         name_of_link[int(link_identifier)] = link_ends[receiver].reference_point
     return [name_of_link[int(link_identifier)]
             for link_identifier in observation_collection.concatenated_link_definition_ids]
+
+
+def apparent_motion_of_each_row(bodies, estimator, observation_collection):
+    """
+    How fast every computed angle changes with time, in radians per second.
+
+    For every observatory, the model of Tudat computes the two angles a
+    short time before and the same time after each of its observations
+    (SECONDS_AROUND_AN_OBSERVATION_FOR_ITS_MOTION), with the orbit that
+    the fit has just found, the rotation of the Earth and the travel
+    time of the light. The difference of the two, divided by the time
+    between them, is the apparent motion at that observation.
+
+    Parameters
+    ----------
+    estimator : tudatpy Estimator
+        After perform_estimation, so that the asteroid moves on the
+        fitted orbit.
+    observation_collection : tudatpy ObservationCollection
+        The observations of the fit. Its rows come in pairs: right
+        ascension first, declination second, both at the same time.
+
+    Returns
+    -------
+    numpy.ndarray, shape (rows,)
+        In the order of the rows of the collection.
+    """
+    angular_position = observable_models_setup.model_settings.angular_position_type
+    simulation = observations_setup.observations_simulation_settings
+    step = SECONDS_AROUND_AN_OBSERVATION_FOR_ITS_MOTION
+    times = np.array(observation_collection.concatenated_times, dtype=float)
+    link_of_each_row = np.array([int(identifier)
+                                 for identifier in observation_collection.concatenated_link_definition_ids])
+    motion = np.full(times.shape, np.nan)
+
+    for link_identifier, link_ends in observation_collection.link_definition_ids.items():
+        rows = np.flatnonzero(link_of_each_row == int(link_identifier))
+        moments = times[rows[0::2]]
+        if rows.size % 2 or not np.array_equal(moments, times[rows[1::2]]):
+            raise ValueError("the rows of one observatory do not come in pairs of right ascension and declination")
+        wanted = np.unique(np.concatenate([moments - step, moments + step]))
+        settings_of_link = simulation.tabulated_simulation_settings(
+            angular_position, observable_models_setup.links.LinkDefinition(link_ends), list(wanted))
+        computed = observations_setup.observations_wrapper.simulate_observations(
+            [settings_of_link], estimator.observation_simulators, bodies)
+        times_computed = np.array(computed.concatenated_times, dtype=float)
+        angles_computed = np.array(computed.concatenated_observations, dtype=float)
+        if times_computed.size != 2 * wanted.size or not np.allclose(times_computed[0::2], wanted,
+                                                                     rtol=0.0, atol=1.0e-3):
+            raise ValueError("Tudat returned the computed angles at other times than the ones asked for")
+        right_ascension, declination = angles_computed[0::2], angles_computed[1::2]
+        before = np.searchsorted(wanted, moments - step)
+        after = np.searchsorted(wanted, moments + step)
+        change_of_right_ascension = right_ascension[after] - right_ascension[before]
+        change_of_right_ascension = (change_of_right_ascension + np.pi) % (2.0 * np.pi) - np.pi   # across the seam at 180 degrees
+        motion[rows[0::2]] = change_of_right_ascension / (2.0 * step)
+        motion[rows[1::2]] = (declination[after] - declination[before]) / (2.0 * step)
+    return motion
 
 
 def fit_orbit(bodies, observation_collection, settings):
@@ -325,6 +403,7 @@ def fit_orbit(bodies, observation_collection, settings):
     fit_input.define_estimation_settings(reintegrate_variational_equations=True,
                                          print_output_to_terminal=False)
     fit_output = estimator.perform_estimation(fit_input)
+    apparent_motion = apparent_motion_of_each_row(bodies, estimator, observation_collection)
 
     return OrbitFit(
         epoch_of_state=epoch_start,
@@ -340,10 +419,31 @@ def fit_orbit(bodies, observation_collection, settings):
         weights=np.array(observation_collection.concatenated_weights, dtype=float),
         covariance=np.array(fit_output.covariance),
         correlations=np.array(fit_output.correlations),
-        formal_errors=np.array(fit_output.formal_errors))
+        formal_errors=np.array(fit_output.formal_errors),
+        apparent_motion=apparent_motion)
 
 
-def simulate_observations(bodies, settings, observation_times, error_rad):
+def _with_reported_times(collection, seconds_reported_too_early):
+    """
+    The same simulated angles, each labelled with the time its
+    observatory reports: the time of observation minus the clock error
+    of that observatory.
+    """
+    angular_position = observable_models_setup.model_settings.angular_position_type
+    receiver = observable_models_setup.links.receiver
+    times = np.array(collection.concatenated_times, dtype=float)
+    angles = np.array(collection.concatenated_observations, dtype=float)
+    link_of_each_row = np.array([int(identifier) for identifier in collection.concatenated_link_definition_ids])
+    sets = []
+    for link_identifier, link_ends in collection.link_definition_ids.items():
+        rows = np.flatnonzero(link_of_each_row == int(link_identifier))
+        clock_error = seconds_reported_too_early[link_ends[receiver].reference_point]
+        sets.append(observations.create_single_observation_set(
+            angular_position, link_ends, angles[rows].reshape(-1, 2), times[rows[0::2]] - clock_error, receiver))
+    return observations.ObservationCollection(sets)
+
+
+def simulate_observations(bodies, settings, observation_times, error_rad, seconds_reported_too_early=None):
     """
     Make a collection of simulated angular observations of the asteroid,
     as seen from observatories placed on the Earth with add_observatory.
@@ -361,6 +461,11 @@ def simulate_observations(bodies, settings, observation_times, error_rad):
         error added to each of its angles, in radians. Zero adds none.
         Each observation receives the weight 1 / error squared; with an
         error of zero the weight is 1.
+    seconds_reported_too_early : dict of str to float, optional
+        A made up clock error, for the test of the check of reported
+        times. An observatory named here observes at the given times
+        plus this many seconds, and reports the given times. Left out,
+        every observatory reports the time at which it observed.
 
     Returns
     -------
@@ -372,6 +477,9 @@ def simulate_observations(bodies, settings, observation_times, error_rad):
     observation_settings = [observable_models_setup.model_settings.angular_position(link)
                             for link in links.values()]
 
+    clock_errors = {name: float((seconds_reported_too_early or {}).get(name, 0.0)) for name in names}
+    observation_times = {name: np.asarray(observation_times[name], dtype=float) + clock_errors[name]
+                         for name in names}                     # the moments at which the telescopes look
     all_times = np.concatenate([np.asarray(observation_times[name], dtype=float) for name in names])
     epoch_start = float(all_times.min()) - settings.time_buffer_seconds
     epoch_end = float(all_times.max()) + settings.time_buffer_seconds
@@ -389,6 +497,8 @@ def simulate_observations(bodies, settings, observation_times, error_rad):
         simulation_settings.append(of_this_observatory)
     collection = observations_setup.observations_wrapper.simulate_observations(
         simulation_settings, truth.observation_simulators, bodies)
+    if any(clock_errors.values()):
+        collection = _with_reported_times(collection, clock_errors)
 
     weight_of = {name: 1.0 / error_rad[name] ** 2 if error_rad[name] > 0.0 else 1.0 for name in names}
     collection.set_tabulated_weights(

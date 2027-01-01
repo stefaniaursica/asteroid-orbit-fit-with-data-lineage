@@ -13,15 +13,18 @@
 #     1  find conda, mamba or micromamba (a Codespace has conda)
 #     2  make the Python environment with Tudat inside the project folder,
 #        in python_environment_with_tudat/ (several minutes, done once)
-#     3  run the tests: information budget, lineage record, and the fit on
-#        simulated observations of a known path
+#     3  run the tests: information budget, lineage record, the check of
+#        reported times, and the fit on simulated observations of a known path
 #     4  run the method test: the whole chain on simulated observations,
-#        ending with a lineage record that is verified
+#        ending with a lineage record that is verified; then the same once
+#        more with the clock of one made up observatory set 20 seconds
+#        wrong, which the check of reported times must find
 #
 #   What it changes: it downloads Tudat and its companions into the folder
 #   python_environment_with_tudat/ of this project (about 2 GB) and writes
-#   the method test into method_test_with_simulated_observations/. Both
-#   folders are left out of git. Nothing outside this folder is touched.
+#   the two method tests into method_test_with_simulated_observations/ and
+#   method_test_with_one_clock_made_wrong/. These folders are left out of
+#   git. Nothing outside this folder is touched.
 #
 #   Author : Stefania Ursica
 #   Year   : 2026
@@ -87,7 +90,8 @@ say_fact "Tudat" "tudatpy $("$PYTHON_WITH_TUDAT" -c 'import tudatpy; print(tudat
 
 # ---- 3 ---------------------------------------------------------------------
 say_step 3 $NUMBER_OF_STEPS "the tests"
-say_why "They cover the arithmetic of the information budget, the rules of the lineage record, the fit on a known path and the printout."
+say_why "They cover the arithmetic of the information budget, the rules of the lineage record, the check of reported times,"
+say_why "the fit on a known path and the printout."
 "$PYTHON_WITH_TUDAT" -m pytest > "$LOG_FOLDER/3_tests.txt" 2>&1 \
     || stop_with_log "At least one test failed." "$LOG_FOLDER/3_tests.txt"
 say_done "$(grep -E "passed|failed" "$LOG_FOLDER/3_tests.txt" | tail -n 1 | sed 's/=//g; s/^ *//; s/ *$//')"
@@ -99,10 +103,21 @@ PYTHONPATH=src "$PYTHON_WITH_TUDAT" -m orbit_fit_with_lineage method-test > "$LO
     || stop_with_log "The method test failed." "$LOG_FOLDER/4_method_test.txt"
 grep -E "^ +estimate off by|^ +formal error of the position  |^ +last correction|^ +largest relative difference|products in the record" \
     "$LOG_FOLDER/4_method_test.txt" | sed 's/^ */      /'
+printf '      %-36s %s\n' "check of reported times" "$(grep -E "no observatory stands out" "$LOG_FOLDER/4_method_test.txt" | head -n 1 | sed 's/^ *good *//')"
 say_done "$(grep -E "every product is as recorded" "$LOG_FOLDER/4_method_test.txt" | sed 's/^ *good *//')"
 
+say_why "The same once more, with the clock of the made up observatory EEE set wrong: it reports every time 20 seconds too early."
+PYTHONPATH=src "$PYTHON_WITH_TUDAT" -m orbit_fit_with_lineage method-test --wrong-clock EEE=20 \
+    --results-folder method_test_with_one_clock_made_wrong > "$LOG_FOLDER/4_method_test_with_one_clock_made_wrong.txt" 2>&1 \
+    || stop_with_log "The check of reported times did not find the clock that was made wrong." "$LOG_FOLDER/4_method_test_with_one_clock_made_wrong.txt"
+grep -E "^ +estimate off by|^ +made wrong by|^ +found by the check" \
+    "$LOG_FOLDER/4_method_test_with_one_clock_made_wrong.txt" | sed 's/^ */      /'
+say_done "$(grep -E "the check names" "$LOG_FOLDER/4_method_test_with_one_clock_made_wrong.txt" | sed 's/^ *good *//')"
+
 say_title "Result"
-printf '      %sThe environment exists, every test passed, and the method test verified its own record.%s\n' "$LOOK_GOOD" "$LOOK_END"
-say_fact "printout of the method test" "$LOG_FOLDER/4_method_test.txt"
+printf '      %sThe environment exists, every test passed, the method test verified its own record,%s\n' "$LOOK_GOOD" "$LOOK_END"
+printf '      %sand the check of reported times found the clock that was made wrong.%s\n' "$LOOK_GOOD" "$LOOK_END"
+say_fact "printouts of the method tests" "$LOG_FOLDER/4_method_test.txt"
+say_fact "" "$LOG_FOLDER/4_method_test_with_one_clock_made_wrong.txt"
 say_fact "next" "bash scripts/fit_orbit_from_real_observations.sh"
 exit 0

@@ -49,6 +49,9 @@ def main():
 
     test = commands.add_parser("method-test", help="the same steps on simulated observations")
     test.add_argument("--results-folder", default="method_test_with_simulated_observations")
+    test.add_argument("--wrong-clock", default=None, metavar="NAME=SECONDS",
+                      help="give one made up observatory a clock error, for example EEE=20: it then reports "
+                           "every time 20 seconds too early, and the check of reported times must find it")
 
     check = commands.add_parser("verify", help="compare a lineage record with the files on disk")
     check.add_argument("--record", default=os.path.join("results", "lineage_record_of_the_orbit_fit.xml"))
@@ -60,7 +63,11 @@ def main():
         return whole_run.run_on_real_observations(asked.target, asked.first_day, asked.last_day,
                                                   asked.iterations, asked.results_folder, target_name=name)
     if asked.command == "method-test":
-        return whole_run.run_on_simulated_observations(asked.results_folder)
+        wrong_clock = None
+        if asked.wrong_clock:
+            name, _, seconds = asked.wrong_clock.partition("=")
+            wrong_clock = (name.strip(), float(seconds))
+        return whole_run.run_on_simulated_observations(asked.results_folder, wrong_clock=wrong_clock)
     return 0 if whole_run.verify_record(asked.record) else 1
 
 

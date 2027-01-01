@@ -21,3 +21,4 @@ __pycache__/
 
 # The archive the source files arrived in
 *.zip
+/method_test_with_one_clock_made_wrong/
