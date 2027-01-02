@@ -149,6 +149,12 @@ lineage record in XML, checked against the schema, verified once
 **`lines_of_a_compiled_library_collected`** points the standard output at a temporary file for the length of a block and gives it back afterwards, also after an error.
 *Question:* why is this needed? Tudat is written in C++ and writes its lines straight to the terminal, past Python. Python cannot catch them in the usual way, so the output is redirected one level below, where the operating system hands out the terminal.
 
+## data_files_of_tudat.py
+
+**`stop_in_plain_words_when_data_files_of_tudat_are_missing`** looks for the first file that Tudat opens, `quadrature/gaussianNodes.txt` in the folder `.tudat/resource` of the home folder, and raises an ordinary import error when Tudat is installed and the file is absent. The two modules that import Tudat call it before their imports.
+*Question:* why before the imports, against the custom of keeping imports at the top? Without its tables Tudat ends the whole Python process while it is imported, with exit code 134. The compiled library throws a C++ error that nothing catches, so Python cannot raise anything and a test cannot report anything. The look has to come first to be of use.
+*Question:* how can a complete environment lack them? The tables are fetched into the home folder by a script that conda runs once, at the end of an installation. An environment that is restored from a store or copied from another computer skips that script. `scripts/fetch_data_files_of_tudat_when_missing.sh` runs it where the tables are missing.
+
 ## figures.py
 
 **`Page`** is one figure with its title, the description of the run and one line of notes, measured in inches from the lower left corner. Its method `legend_of_dots` puts a legend above the right end of a panel and shrinks it until it keeps clear of the panel title.
@@ -174,3 +180,5 @@ lineage record in XML, checked against the schema, verified once
 **`tests/test_printout_and_account_of_observations.py`** checks the collector of Tudat's lines and the account of the observations on made up cases with a known answer.
 
 **`tests/test_figures.py`** checks what a program can check about a figure: its files, its size, that the same numbers give the same PDF, and that codes beside close dots do not overlap.
+
+**`tests/test_data_files_of_tudat.py`** checks the look for Tudat's tables on made up home folders, and starts a second Python with an empty home folder to see an ordinary error where an abort with exit code 134 would otherwise end the process.

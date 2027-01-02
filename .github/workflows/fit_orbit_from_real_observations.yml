@@ -11,9 +11,10 @@
 # which .gitignore leaves out. Every number in results/ therefore comes
 # from this neutral machine, from the public observations, by the code of
 # the commit named in the message of the bot. The folder is emptied before
-# each run, so that it holds the products of one run alone. The products
-# of a run that stopped half way are stored as well, and the message of
-# the bot says how the run ended.
+# each run, so that it holds the products of one run alone. A run that
+# stops before it has written its summary stores nothing: the products of
+# the run before it stay in the repository as they are, and the log of
+# the stopped run says where it stopped.
 
 name: fit orbit from real observations
 
@@ -70,6 +71,12 @@ jobs:
           environment-file: environment.yml
           cache-environment: true
 
+      # GitHub stores the environment after a run and restores it within seconds at the next.
+      # The tables that Tudat reads live outside the environment, in the home folder, and a
+      # restored environment comes without them. The script fetches them where they are missing.
+      - name: Fetch the data files of Tudat where the stored environment came without them
+        run: bash scripts/fetch_data_files_of_tudat_when_missing.sh
+
       - name: Run all tests first
         run: python -m pytest -q
 
@@ -82,6 +89,12 @@ jobs:
       - name: Store tables, figures, summary and record in the repository
         if: always()
         run: |
+          if [ ! -f results/reports/summary_of_the_orbit_fit.txt ]; then
+              echo "This run wrote no summary: it stopped before its end. Nothing is stored,"
+              echo "and the products of the run before it stay in the repository as they are."
+              git checkout -- results 2> /dev/null || true
+              exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A results 2> /dev/null || echo "no results folder to store"

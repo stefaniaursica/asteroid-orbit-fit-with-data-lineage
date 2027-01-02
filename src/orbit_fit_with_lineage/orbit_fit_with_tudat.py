@@ -53,11 +53,19 @@ Year   : 2026
 from dataclasses import dataclass
 
 import numpy as np
-from tudatpy import estimation
-from tudatpy.astro import element_conversion
-from tudatpy.dynamics import environment_setup, parameters_setup, propagation_setup
-from tudatpy.estimation import estimation_analysis, observable_models_setup, observations, observations_setup
-from tudatpy.interface import spice
+
+from .data_files_of_tudat import stop_in_plain_words_when_data_files_of_tudat_are_missing
+
+# This look stands before the imports of Tudat on purpose: without its tables Tudat ends the
+# whole Python process at import, with exit code 134 and no Python error (data_files_of_tudat.py).
+stop_in_plain_words_when_data_files_of_tudat_are_missing()
+
+from tudatpy import estimation  # noqa: E402
+from tudatpy.astro import element_conversion  # noqa: E402
+from tudatpy.dynamics import environment_setup, parameters_setup, propagation_setup  # noqa: E402
+from tudatpy.estimation import (estimation_analysis, observable_models_setup, observations,  # noqa: E402
+                                observations_setup)
+from tudatpy.interface import spice  # noqa: E402
 
 FRAME_ORIGIN = "SSB"                 # the centre of mass of the solar system
 FRAME_ORIENTATION = "J2000"          # axes fixed among the stars

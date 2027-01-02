@@ -139,7 +139,7 @@ bash scripts/set_up_and_test_everything.sh
 bash scripts/fit_orbit_from_real_observations.sh
 ```
 
-The first command makes the Python environment with Tudat inside the project folder, runs the tests and runs the method test. The second is the real run on Eros. Each explains its steps while it runs. On GitHub the same real run starts from the tab Actions, workflow `fit orbit from real observations`, button Run workflow.
+The first command makes the Python environment with Tudat inside the project folder, runs the tests and runs the method test. Tudat keeps the tables it reads, 2.1 GB, in the home folder and outside the environment, and the same command fetches them where they are missing. The second is the real run on Eros. Each explains its steps while it runs. On GitHub the same real run starts from the tab Actions, workflow `fit orbit from real observations`, button Run workflow.
 
 Without the scripts:
 
@@ -169,6 +169,7 @@ GitHub runs the tests on Linux and on macOS at every push.
 | `tests/test_orbit_fit_on_simulated_observations.py` | from a first guess more than a million km off, the fit returns to a known path within 1 km when the observations have no error. With errors, the estimate lies within its formal errors. The apparent motion equals the change of the computed angle with time. The whole run writes a record that verifies, one added line in the observations is noticed down to the figures, and a clock made wrong by 20 seconds is found. The answer of JPL Horizons is read in metres with its solution number |
 | `tests/test_printout_and_account_of_observations.py` | what Tudat writes by itself is collected and shown under a label, and the terminal is given back after an error. The account of the observations names every observatory left out and says so when the numbers do not add up |
 | `tests/test_figures.py` | the figures are written in the stated size, the same numbers give the same PDF byte for byte, and the codes beside close dots do not overlap |
+| `tests/test_data_files_of_tudat.py` | a Python environment can arrive without the tables that Tudat reads, and the import of Tudat then ends the whole Python process with exit code 134 and no Python error. A second Python, started with an empty home folder, ends with exit status 1 and names the missing file and the command that fetches it |
 
 ## Decisions and their reasons
 
@@ -209,10 +210,11 @@ src/orbit_fit_with_lineage/
     whole_run.py                the steps of one run, from observations to verified record
     figures.py                  the three figures, with their typefaces in typefaces_for_figures/
     printing.py                 one look for every printout
+    data_files_of_tudat.py      a look for the tables that Tudat reads, before Tudat is imported
     __main__.py                 the command line: fit, method-test, verify
 schema/                         lineage_record.xsd
 tests/                          the tests named above
-scripts/                        one command to set up and test, one command for the real run
+scripts/                        one command to set up and test, one for the real run, one that fetches Tudat's tables
 docs/                           a reading guide to the code
 results/                        the products of the real run, written by GitHub's computer
 requests_for_runs/              the file whose change starts that run

@@ -1,7 +1,9 @@
 # Continuous integration: every push is tested on Linux and on macOS by
 # GitHub's own computers. The environment with Tudat is made from
-# environment.yml; then all tests run, and the method test runs the whole
-# chain on simulated observations of a known path.
+# environment.yml, or restored from GitHub's store of an earlier run, in
+# which case the tables that Tudat reads are fetched separately. Then all
+# tests run, and the method test runs the whole chain on simulated
+# observations of a known path.
 
 name: tests
 
@@ -31,6 +33,12 @@ jobs:
         with:
           environment-file: environment.yml
           cache-environment: true
+
+      # GitHub stores the environment after a run and restores it within seconds at the next.
+      # The tables that Tudat reads live outside the environment, in the home folder, and a
+      # restored environment comes without them. The script fetches them where they are missing.
+      - name: Fetch the data files of Tudat where the stored environment came without them
+        run: bash scripts/fetch_data_files_of_tudat_when_missing.sh
 
       - name: Versions
         run: python -c "import sys, tudatpy, numpy; print(sys.version); print('tudatpy', tudatpy.__version__, 'numpy', numpy.__version__)"

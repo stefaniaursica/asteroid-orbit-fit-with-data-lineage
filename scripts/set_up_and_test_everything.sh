@@ -12,7 +12,8 @@
 #
 #     1  find conda, mamba or micromamba (a Codespace has conda)
 #     2  make the Python environment with Tudat inside the project folder,
-#        in python_environment_with_tudat/ (several minutes, done once)
+#        in python_environment_with_tudat/ (several minutes, done once),
+#        and fetch the tables that Tudat reads where they are missing
 #     3  run the tests: information budget, lineage record, the check of
 #        reported times, and the fit on simulated observations of a known path
 #     4  run the method test: the whole chain on simulated observations,
@@ -24,7 +25,9 @@
 #   python_environment_with_tudat/ of this project (about 2 GB) and writes
 #   the two method tests into method_test_with_simulated_observations/ and
 #   method_test_with_one_clock_made_wrong/. These folders are left out of
-#   git. Nothing outside this folder is touched.
+#   git. Outside the project folder one place is written, and by Tudat's
+#   own installation: its tables in ~/.tudat/resource (2.1 GB), the one
+#   place where Tudat looks for them.
 #
 #   Author : Stefania Ursica
 #   Year   : 2026
@@ -85,6 +88,11 @@ else
     say_done "made in $ENVIRONMENT_FOLDER/"
 fi
 export PATH="$PROJECT_FOLDER/$ENVIRONMENT_FOLDER/bin:$PATH"       # so that xmllint of the environment is found
+# The tables that Tudat reads live in the home folder, outside the environment. An
+# environment that outlived its home folder (a Codespace whose container was rebuilt)
+# has lost them, and Tudat would end Python with exit code 134 at its first import.
+bash "$FOLDER_OF_THIS_SCRIPT/fetch_data_files_of_tudat_when_missing.sh" "$PROJECT_FOLDER/$ENVIRONMENT_FOLDER" \
+    || { say_stopped "The data files of Tudat are missing and could not be fetched. The lines above say why."; exit 1; }
 say_fact "Python" "$("$PYTHON_WITH_TUDAT" --version 2>&1)"
 say_fact "Tudat" "tudatpy $("$PYTHON_WITH_TUDAT" -c 'import tudatpy; print(tudatpy.__version__)' 2>&1 | tail -n 1)"
 

@@ -45,7 +45,14 @@ import warnings
 
 import numpy
 import pandas
-from tudatpy.data.mpc import BatchMPC
+
+from .data_files_of_tudat import stop_in_plain_words_when_data_files_of_tudat_are_missing
+
+# This look stands before the imports of Tudat on purpose: without its tables Tudat ends the
+# whole Python process at import, with exit code 134 and no Python error (data_files_of_tudat.py).
+stop_in_plain_words_when_data_files_of_tudat_are_missing()
+
+from tudatpy.data.mpc import BatchMPC  # noqa: E402
 
 ADDRESS_OF_JPL_HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
 SECONDS_TO_WAIT_FOR_JPL_HORIZONS = 60
