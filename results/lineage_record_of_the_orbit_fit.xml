@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<lineageRecord schemaVersion="1" title="Asteroid (433) Eros, positions reported to the Minor Planet Center, 1 January 2018 to 1 July 2023" created="2026-12-30T15:00:45Z">
+<lineageRecord schemaVersion="1" title="Asteroid (433) Eros, positions reported to the Minor Planet Center, 1 January 2018 to 1 July 2023" created="2027-01-02T16:46:35Z">
   <software>
     <component name="python" version="3.14.8" />
     <component name="tudatpy" version="1.1.0" />
@@ -8,7 +8,7 @@
     <component name="astropy" version="8.0.3" />
     <component name="astroquery" version="0.4.12" />
     <component name="matplotlib" version="3.10.9" />
-    <component name="orbit_fit_with_lineage" version="0.1.0" />
+    <component name="orbit_fit_with_lineage" version="0.2.0" />
   </software>
   <product id="observations" kind="observation table" file="results/data/observations/positions_of_asteroid_433_reported_to_the_minor_planet_center.csv" sha256="0efe008c9f3d2e274cef3b191236fe1d7f3ff23e3817f359dea83cabf00406e3">
     <description>Every position of the asteroid reported to the Minor Planet Center inside the span of time, as returned by the interface of Tudat.</description>
@@ -16,7 +16,7 @@
     <parameter name="target_number" value="433" />
     <parameter name="first_day" value="2018-01-01" />
     <parameter name="last_day" value="2023-07-01" />
-    <parameter name="moment_of_download_utc" value="2026-12-30T15:00:33Z" />
+    <parameter name="moment_of_download_utc" value="2027-01-02T16:46:21Z" />
     <parameter name="observations_in_the_span" value="3116" />
     <parameter name="weights" value="Veres et al. 2017, as applied by Tudat (apply_weights_VFCC17 = True)" />
     <parameter name="debiasing_of_star_catalogues" value="Eggl et al. 2020, as applied by Tudat (apply_star_catalog_debias = True)" />
@@ -41,7 +41,7 @@
     <parameter name="velocity_offset_of_first_guess_m_per_s" value="100.0" />
     <parameter name="seed_of_first_guess" value="1" />
   </product>
-  <product id="orbit_estimate" kind="orbit estimate" file="results/data/orbit/estimated_state_and_its_uncertainty.csv" sha256="da3c684d3b68ef2c86a9ef7e6b7df96c14c20421fd3ccdbf4a936ac75cc95c39">
+  <product id="orbit_estimate" kind="orbit estimate" file="results/data/orbit/estimated_state_and_its_uncertainty.csv" sha256="b0d2a55db6c698f11abdba1ea3a8acfd6fd2eb524761ca50ed9ae2e70b205599">
     <description>Position and velocity of the asteroid at the start of the computed path, with formal errors.</description>
     <parameter name="observations" value="1381" />
     <parameter name="scatter_of_residuals_arcsec" value="0.3174" />
@@ -49,29 +49,65 @@
     <derivedFrom product="observatories" />
     <derivedFrom product="model_of_the_motion" />
   </product>
-  <product id="residuals" kind="table of residuals" file="results/data/residuals/residual_and_information_of_every_observation.csv" sha256="6f0d7734be867a776eb76b3c9c1387fc05b1b9f2a2252c8d9b3061d48dcc9196">
+  <product id="residuals" kind="table of residuals" file="results/data/residuals/residual_and_information_of_every_observation.csv" sha256="4ef7bcd420722eee73741092386331bed09c53a66421fd76a22a12c4e6c64930">
     <description>Observed minus computed position, leverage and information of every observation.</description>
     <derivedFrom product="orbit_estimate" />
     <derivedFrom product="observations" />
     <derivedFrom product="observatories" />
   </product>
-  <product id="information_budget" kind="information budget" file="results/data/information_budget/information_budget_per_observatory.csv" sha256="6031d4ee4abc81ef62956487b006bb0108ad7a3a97d3cd04c7b3bc38ca23f5ab">
+  <product id="information_budget" kind="information budget" file="results/data/information_budget/information_budget_per_observatory.csv" sha256="8530427df2fe6e8188d7a5c3163ed7620a2071c1db8530d8e2e3263ecb8e8bf3">
     <description>Bits of information and share of leverage of every observatory.</description>
     <derivedFrom product="orbit_estimate" />
     <derivedFrom product="observations" />
     <derivedFrom product="observatories" />
   </product>
-  <product id="figure_of_residuals" kind="figure" file="results/figures/residuals/residuals_of_the_orbit_fit.png" sha256="ba82d8faaeac578cc1fc8df9a516c48d1424859efcca9ee4bfcde66ae90fb513">
+  <product id="figure_of_residuals" kind="figure" file="results/figures/residuals/residuals_of_the_orbit_fit.png" sha256="7abacdfc7a29424c2c3b59b8bb0314bf9f2d0b58a77994b6240640e05f586c00">
     <description>Convergence of the fit and final residuals.</description>
     <derivedFrom product="residuals" />
   </product>
-  <product id="figure_of_information_budget" kind="figure" file="results/figures/information_budget/information_budget_per_observatory.png" sha256="98866a2df8b9695863179bdb8ea32a8accf0a055846445c2de51cff84a1283f6">
+  <product id="figure_of_information_budget" kind="figure" file="results/figures/information_budget/information_budget_per_observatory.png" sha256="d583b9017c0616110c4967dfa9bf5e4ec165453e750d3ea1336f0a451b311ef8">
     <description>The most informative observatories; information against number of observations.</description>
     <derivedFrom product="information_budget" />
   </product>
-  <product id="summary" kind="report" file="results/reports/summary_of_the_orbit_fit.txt" sha256="ed3ce1916041226d51bb43b411fbf608375b97c4f5999035463636105a962512">
+  <product id="orbit_from_outside" kind="orbit of another source" sha256="91f9b8da038538ca9dee7bc654b0ef4121bb4613db949705fdfed2615790649e">
+    <description>An orbit that owes nothing to this fit, used to judge the observatories that stand out.</description>
+    <parameter name="source" value="JPL Horizons, table of vectors relative to the centre of the Sun, frame ICRF" />
+    <parameter name="address" value="https://ssd.jpl.nasa.gov/api/horizons.api?format=text&amp;COMMAND=%27433%3B%27&amp;OBJ_DATA=NO&amp;EPHEM_TYPE=VECTORS&amp;CENTER=%27500%4010%27&amp;TLIST=2458208.641290758&amp;REF_PLANE=FRAME&amp;OUT_UNITS=KM-S&amp;VEC_TABLE=2" />
+    <parameter name="orbit_solution" value="JPL#659" />
+    <parameter name="julian_date_tdb" value="2458208.641290758" />
+    <parameter name="moment_of_asking_utc" value="2027-01-02T16:46:32Z" />
+    <parameter name="x_relative_to_the_sun" value="164575032554.73428" />
+    <parameter name="y_relative_to_the_sun" value="-193468765565.66302" />
+    <parameter name="z_relative_to_the_sun" value="-80151136746.46634" />
+    <parameter name="vx_relative_to_the_sun" value="14867.73503874421" />
+    <parameter name="vy_relative_to_the_sun" value="9897.754652000336" />
+    <parameter name="vz_relative_to_the_sun" value="8306.921894347675" />
+  </product>
+  <product id="time_offsets" kind="check of reported times" file="results/data/reported_times/time_offset_of_every_observatory.csv" sha256="0d1fdcb590619349d621f5f4b9f7f8c06e3c36bb69f39f9536d8c74ab184b446">
+    <description>Time offset of every observatory, each against the orbit that all the others fix.</description>
+    <parameter name="stands_out_above_standard_errors" value="5.0" />
+    <parameter name="fewest_nights_for_a_judgement" value="3" />
+    <parameter name="hours_without_observation_that_end_a_night" value="8.0" />
+    <parameter name="days_without_observation_that_end_a_period" value="120.0" />
+    <parameter name="observatories_that_stand_out" value="I41" />
+    <derivedFrom product="residuals" />
+    <derivedFrom product="orbit_estimate" />
+    <derivedFrom product="orbit_from_outside" />
+  </product>
+  <product id="time_offsets_by_period" kind="check of reported times" file="results/data/reported_times/time_offset_in_every_period_of_observation.csv" sha256="30a0831d57817215afe1ce327bbe269029fd0823caaf3d1f23461ef1f389ba08">
+    <description>Time offset of every observatory in each of its periods of observation.</description>
+    <derivedFrom product="residuals" />
+    <derivedFrom product="orbit_estimate" />
+  </product>
+  <product id="figure_of_time_offsets" kind="figure" file="results/figures/reported_times/time_offsets_of_the_observatories.png" sha256="115fd8e194a5f0e1d1cea8bb77be5f5600db06138bd64dc8a8de8890511c4c22">
+    <description>Time offset of every observatory; residual against apparent motion for one.</description>
+    <derivedFrom product="time_offsets" />
+    <derivedFrom product="residuals" />
+  </product>
+  <product id="summary" kind="report" file="results/reports/summary_of_the_orbit_fit.txt" sha256="7ba37d0b2bfc1e6447f8a916e3d3b53a591dd4b7882a99bc717d7aa3796e2a8e">
     <description>The main numbers of the run in words.</description>
     <derivedFrom product="orbit_estimate" />
     <derivedFrom product="information_budget" />
+    <derivedFrom product="time_offsets" />
   </product>
 </lineageRecord>

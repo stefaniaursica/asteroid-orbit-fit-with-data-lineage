@@ -23,7 +23,8 @@ first guess, distance from the SPICE ephemeris     1148354.8 km
 estimate, distance from the SPICE ephemeris        32.76 km
 formal error of the position (all three axes)      82.35 km
 formal error of the velocity (all three axes)      5.8976 mm/s
-check of the weights against the covariance of Tudat: largest relative difference 1.37e-12
+estimate, distance from the orbit of JPL (JPL#659), relative to the Sun   53.5 km
+check of the weights against the covariance of Tudat: largest relative difference 2.24e-13
 
 the most informative observatories (bits: how many times the volume of the uncertainty
 of the orbit would double without the observatory; shares of leverage add up to 100 percent):
@@ -44,3 +45,37 @@ of the orbit would double without the observatory; shares of leverage add up to 
 
 the most informative tenth of the observatories (5 of 50) holds 47.1 percent of the
 leverage with 43.8 percent of the observations
+
+reported times against the motion of the asteroid (offset: true time minus reported time;
+every observatory against the orbit that all the others fix):
+
+    observatories that can be judged          23 of 50 (observed on 3 nights or more)
+
+    stands out    I41 Palomar Mountain--ZTF: +13.3 s, 10.8 standard errors from zero (110 observations on 25 nights)
+
+        19 June to 19 October 2020
+            +14.2 s, uncertain by 1.2 s (95 observations on 22 nights)
+            scatter of its residuals 0.356 arcseconds as reported, 0.064 with its times moved by that offset
+        with these times moved by +14.2 s
+            in the fit of all observatories these observations scatter by 0.307 arcseconds, 0.064 with them
+            scatter of all residuals 0.3174 arcseconds as reported, 0.3075 with them
+            the estimate moves by 120.5 km
+            distance from the orbit of JPL (JPL#659): 53.5 km as reported, 173.0 km with them
+            the same in formal standard errors of the fit, position and velocity together: 3.7 and 3.7
+        against the orbit of JPL (JPL#659)
+            +13.3 s, uncertain by 0.2 s from night to night (95 observations on 22 nights)
+        others in the same span
+            703   -4.1 s, uncertain by 1.6 s (24 observations on 6 nights)   University of Arizona Catalina Sky Survey
+            L52   -2.3 s, uncertain by 3.3 s (17 observations on 7 nights)   MASTER-Tavrida
+            T08   -1.4 s, uncertain by 0.7 s (12 observations on 3 nights)   ATLAS-MLO, Mauna Loa
+        24 November to 2 December 2021
+            -0.5 s, uncertain by 1.7 s (15 observations on 3 nights)
+            scatter of its residuals 0.080 arcseconds as reported, 0.079 with its times moved by that offset
+        without this observatory
+            the estimate moves by 121.3 km (formal error of the position 82.35 km)
+
+    the others                                22 observatories, every one within 4.3 standard errors of zero, as a whole and in each period
+    second pass, with these times moved       no observatory stands out; the farthest lies 3.3 standard errors from zero (G96, period 3 on 3 nights)
+
+    stands out: 5 standard errors or more from zero. The standard error counts the scatter
+    between nights and the uncertainty of the orbit of the other observatories.

@@ -1,51 +1,51 @@
-observatory_code,observatory_name,observations_in_the_fit,information_bits,information_bits_per_observation,share_of_leverage_percent,scatter_of_residuals_arcsec
-N31,"Eden Astronomical Observatory, Lahore",95,0.764599,0.00804841,14.0418,0.12612
-T08,"ATLAS-MLO, Mauna Loa",213,0.563931,0.00264756,11.4075,0.08438
-703,University of Arizona Catalina Sky Survey,117,0.430597,0.00368032,9.1813,0.64365
-T05,"ATLAS-HKO, Haleakala",156,0.311686,0.00199799,6.6063,0.08940
-G96,University of Arizona Mt. Lemmon Survey,24,0.269099,0.01121244,5.8637,0.34027
-K73,Gravina in Puglia,22,0.266829,0.01212857,5.6425,0.98782
-160,Castelmartini,42,0.237441,0.00565336,5.1562,0.51561
-K46,Bamberg,62,0.208321,0.00336002,4.5386,0.05926
-006,"Fabra Observatory, Barcelona",66,0.175709,0.00266226,3.8609,0.26998
-I41,Palomar Mountain--ZTF,110,0.139529,0.00126844,3.0296,0.28740
-M22,"ATLAS South Africa, Sutherland",69,0.131815,0.00191036,2.8438,0.10974
-W68,"ATLAS Chile, Rio Hurtado",55,0.127597,0.00231995,2.7578,0.11000
-K74,"Muensterschwarzach Observatory, Schwarzach",18,0.123106,0.00683922,2.7784,0.25638
-233,"Sauro Donati Astronomical Observatory, San Vito",30,0.110893,0.00369645,2.4847,0.30476
-G33,Wickede,39,0.098889,0.00253561,2.2271,0.23797
-E23,Arcadia,9,0.060499,0.00672210,1.3554,0.11586
-Z80,Northolt Branch Observatory,42,0.057286,0.00136396,1.3071,0.22620
-I89,"iTelescope Observatory, Nerpio",5,0.047060,0.00941201,1.0697,0.08722
-C97,"Al-Fulaij Observatory, Oman",12,0.038669,0.00322245,0.8822,0.48389
-L52,MASTER-Tavrida,20,0.037517,0.00187583,0.8490,0.40341
-108,Montelupo,8,0.036290,0.00453627,0.8319,0.13272
-B92,Chinon,8,0.035798,0.00447480,0.8166,0.23892
-323,"Perth Observatory, Bickley",6,0.028330,0.00472164,0.6481,0.11431
-K83,"Osservatorio Astronomico Beppe Forti, Montelupo",9,0.027406,0.00304509,0.6287,0.19392
-089,Mykolaiv,24,0.026441,0.00110172,0.6036,0.14049
-E89,"Geyserland Observatory, Pukehangi",5,0.026178,0.00523570,0.6012,0.87858
-B24,Cesson,3,0.025757,0.00858576,0.5896,0.22608
-168,Kourovskaya,5,0.024270,0.00485398,0.5558,0.09698
-Z22,"MASTER-IAC Observatory, Tenerife",19,0.022891,0.00120480,0.5267,0.24188
-C36,"Starry Wanderer Observatory, Baran'",10,0.022093,0.00220928,0.5064,0.19985
-Y16,"ROCG, Campos dos Goytacazes",3,0.021660,0.00721988,0.4950,0.22534
-G34,Oberfrauendorf,6,0.020800,0.00346669,0.4770,0.14739
-B66,Osservatorio di Casasco,4,0.019470,0.00486757,0.4467,0.25695
-J69,"North Observatory, Clanfield",5,0.019254,0.00385080,0.4418,0.26392
-Y00,"SONEAR Observatory, Oliveira",12,0.019127,0.00159388,0.4387,0.77777
-L34,"Galhassin Robotic Telescope, Isnello",4,0.019058,0.00476457,0.4373,0.26532
-920,"RIT Observatory, Rochester",3,0.017496,0.00583212,0.4017,0.14274
-K89,"Digital Stargate Observatory, Manciano",5,0.017393,0.00347866,0.3994,0.32306
-H21,"Astronomical Research Observatory, Westfield",5,0.016234,0.00324679,0.3729,0.26540
-J26,"The Spaceguard Centre, Knighton",3,0.014408,0.00480257,0.3312,0.45027
-C41,"MASTER-II Observatory, Kislovodsk",5,0.013337,0.00266733,0.3067,0.49879
-D54,"MASTER-II Observatory, Blagoveshchensk",2,0.013051,0.00652535,0.3001,0.32442
-D29,"Purple Mountain Observatory, XuYi Station",3,0.010622,0.00354079,0.2439,0.13982
-834,Buenos Aires-AAAA,2,0.008480,0.00423992,0.1953,0.03895
-C73,Galati Observatory,3,0.005341,0.00178045,0.1231,0.16629
-V11,"Saguaro Observatory, Tucson",3,0.004582,0.00152721,0.1056,0.65350
-L75,Tartu Observatory of Tartu University,2,0.003653,0.00182654,0.0843,0.03625
-K95,"MASTER-SAAO Observatory, Sutherland",3,0.003369,0.00112307,0.0777,0.44957
-W88,"Slooh.com Chile Observatory, La Dehesa",3,0.003361,0.00112043,0.0775,0.07452
-W92,"MASTER-OAFA Observatory, San Juan",2,0.002235,0.00111729,0.0516,0.37312
+observatory_code,observatory_name,observations_in_the_fit,information_bits,information_bits_per_observation,share_of_leverage_percent,scatter_of_residuals_arcsec,typical_expected_error_arcsec
+N31,"Eden Astronomical Observatory, Lahore",95,0.764599,0.00804841,14.0418,0.12612,1.11803
+T08,"ATLAS-MLO, Mauna Loa",213,0.563931,0.00264756,11.4075,0.08438,1.00000
+703,University of Arizona Catalina Sky Survey,117,0.430597,0.00368032,9.1813,0.64365,0.79957
+T05,"ATLAS-HKO, Haleakala",156,0.311686,0.00199799,6.6063,0.08940,1.00000
+G96,University of Arizona Mt. Lemmon Survey,24,0.269099,0.01121244,5.8637,0.34027,0.49949
+K73,Gravina in Puglia,22,0.266829,0.01212857,5.6425,0.98782,0.99913
+160,Castelmartini,42,0.237441,0.00565336,5.1562,0.51561,0.99578
+K46,Bamberg,62,0.208321,0.00336002,4.5386,0.05926,1.22126
+006,"Fabra Observatory, Barcelona",66,0.175709,0.00266226,3.8609,0.26998,1.41258
+I41,Palomar Mountain--ZTF,110,0.139529,0.00126844,3.0296,0.28740,1.00000
+M22,"ATLAS South Africa, Sutherland",69,0.131815,0.00191036,2.8438,0.10974,1.00000
+W68,"ATLAS Chile, Rio Hurtado",55,0.127597,0.00231995,2.7578,0.11000,0.98790
+K74,"Muensterschwarzach Observatory, Schwarzach",18,0.123106,0.00683922,2.7784,0.25638,0.99667
+233,"Sauro Donati Astronomical Observatory, San Vito",30,0.110893,0.00369645,2.4847,0.30476,1.11795
+G33,Wickede,39,0.098889,0.00253561,2.2271,0.23797,1.22474
+E23,Arcadia,9,0.060499,0.00672210,1.3554,0.11586,0.98336
+Z80,Northolt Branch Observatory,42,0.057286,0.00136396,1.3071,0.22620,1.58114
+I89,"iTelescope Observatory, Nerpio",5,0.047060,0.00941201,1.0697,0.08722,0.90522
+C97,"Al-Fulaij Observatory, Oman",12,0.038669,0.00322245,0.8822,0.48389,1.31493
+L52,MASTER-Tavrida,20,0.037517,0.00187583,0.8490,0.40341,0.99200
+108,Montelupo,8,0.036290,0.00453627,0.8319,0.13272,0.99451
+B92,Chinon,8,0.035798,0.00447480,0.8166,0.23892,1.25783
+323,"Perth Observatory, Bickley",6,0.028330,0.00472164,0.6481,0.11431,0.99964
+K83,"Osservatorio Astronomico Beppe Forti, Montelupo",9,0.027406,0.00304509,0.6287,0.19392,0.98962
+089,Mykolaiv,24,0.026441,0.00110172,0.6036,0.14049,1.32288
+E89,"Geyserland Observatory, Pukehangi",5,0.026178,0.00523570,0.6012,0.87858,0.99735
+B24,Cesson,3,0.025757,0.00858576,0.5896,0.22608,0.89898
+168,Kourovskaya,5,0.024270,0.00485398,0.5558,0.09698,1.07912
+Z22,"MASTER-IAC Observatory, Tenerife",19,0.022891,0.00120480,0.5267,0.24188,1.39733
+C36,"Starry Wanderer Observatory, Baran'",10,0.022093,0.00220928,0.5064,0.19985,1.54648
+Y16,"ROCG, Campos dos Goytacazes",3,0.021660,0.00721988,0.4950,0.22534,0.90433
+G34,Oberfrauendorf,6,0.020800,0.00346669,0.4770,0.14739,1.20745
+B66,Osservatorio di Casasco,4,0.019470,0.00486757,0.4467,0.25695,0.99462
+J69,"North Observatory, Clanfield",5,0.019254,0.00385080,0.4418,0.26392,0.92676
+Y00,"SONEAR Observatory, Oliveira",12,0.019127,0.00159388,0.4387,0.77777,0.95633
+L34,"Galhassin Robotic Telescope, Isnello",4,0.019058,0.00476457,0.4373,0.26532,0.99630
+920,"RIT Observatory, Rochester",3,0.017496,0.00583212,0.4017,0.14274,0.80635
+K89,"Digital Stargate Observatory, Manciano",5,0.017393,0.00347866,0.3994,0.32306,0.94014
+H21,"Astronomical Research Observatory, Westfield",5,0.016234,0.00324679,0.3729,0.26540,1.11461
+J26,"The Spaceguard Centre, Knighton",3,0.014408,0.00480257,0.3312,0.45027,0.99525
+C41,"MASTER-II Observatory, Kislovodsk",5,0.013337,0.00266733,0.3067,0.49879,0.97482
+D54,"MASTER-II Observatory, Blagoveshchensk",2,0.013051,0.00652535,0.3001,0.32442,0.95309
+D29,"Purple Mountain Observatory, XuYi Station",3,0.010622,0.00354079,0.2439,0.13982,0.70639
+834,Buenos Aires-AAAA,2,0.008480,0.00423992,0.1953,0.03895,0.99851
+C73,Galati Observatory,3,0.005341,0.00178045,0.1231,0.16629,0.92736
+V11,"Saguaro Observatory, Tucson",3,0.004582,0.00152721,0.1056,0.65350,0.92849
+L75,Tartu Observatory of Tartu University,2,0.003653,0.00182654,0.0843,0.03625,0.93812
+K95,"MASTER-SAAO Observatory, Sutherland",3,0.003369,0.00112307,0.0777,0.44957,0.99930
+W88,"Slooh.com Chile Observatory, La Dehesa",3,0.003361,0.00112043,0.0775,0.07452,0.99466
+W92,"MASTER-OAFA Observatory, San Juan",2,0.002235,0.00111729,0.0516,0.37312,0.94461
