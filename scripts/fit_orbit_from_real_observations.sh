@@ -11,7 +11,9 @@
 #   It fetches every position of the asteroid (433) Eros that observatories
 #   reported to the Minor Planet Center between 1 January 2018 and
 #   1 July 2023, fits the orbit with Tudat, computes the information budget,
-#   draws the two figures, writes the lineage record and verifies it.
+#   tests the reported times of every observatory against the motion of the
+#   asteroid, draws the three figures, writes the lineage record and
+#   verifies it.
 #   The computer needs the internet for the observations.
 #
 #   Where the products go
@@ -24,8 +26,9 @@
 #   script. A run at home therefore cannot overwrite the published numbers.
 #   Inside either folder:
 #
-#     data/         tables: observations, orbit, residuals, information budget
-#     figures/      the two figures, PNG and PDF
+#     data/         tables: observations, orbit, residuals, information budget,
+#                   reported times
+#     figures/      the three figures, PNG and PDF
 #     reports/      the summary in words
 #     lineage_record_of_the_orbit_fit.xml
 #

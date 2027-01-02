@@ -3,13 +3,17 @@
 figures.py
 ==========
 
-    THE TWO FIGURES OF THE PROJECT
-    ------------------------------
+    THE THREE FIGURES OF THE PROJECT
+    --------------------------------
     residuals            how the fit converged, and what is left between
-                         the observations and the fitted orbit
+                         the observations and the fitted orbit; a third
+                         panel when the times of one observatory were moved
     information budget   how many bits each observatory contributed to
                          the orbit, and how that compares with the
                          number of its observations
+    time offsets         the time offset of every observatory that can be
+                         judged, and for one of them the residuals against
+                         the apparent motion of the asteroid
 
 The page
 --------

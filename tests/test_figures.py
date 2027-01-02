@@ -3,11 +3,12 @@
 test_figures.py
 ===============
 
-The two figures, drawn from a handful of made up numbers. The tests do
+The three figures, drawn from a handful of made up numbers. The tests do
 not judge how a figure looks. They check what can be checked by a
-program: that both files are written, that the PNG has the stated size,
-that the same numbers give the same PDF byte for byte, and that the
-codes beside the dots of the information budget do not overlap.
+program: that both files of a figure are written, that the PNG has the
+stated size, that the same numbers give the same PDF byte for byte, that
+the residual figure gains its third panel when times were moved, and that
+the codes beside the dots of the information budget do not overlap.
 
 Author : Stefania Ursica
 Year   : 2026

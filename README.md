@@ -101,7 +101,7 @@ where C is the covariance matrix of the six numbers. Its determinant is the squa
 
 Nothing is inverted to compute it. With the weighted design matrix H = QR (a QR decomposition), the leverage of row i is the squared length of row i of Q. A single row carries `-1/2 * log2(1 - leverage)` bits, and a group G carries `-1/2 * log2 det(1 - Q_G' Q_G)`, a determinant of six by six numbers whatever the size of the group. The leverages of all rows add up to six, the number of parameters, and the program checks this at every run.
 
-It also checks that the formal errors computed from its own design matrix and weights equal those that Tudat returns, so that the budget rests on the same weights as the fit. The largest relative difference was 1.4e-12 on GitHub's computer and 2.5e-13 in my Codespace. Its last digits depend on the processor.
+It also checks that the formal errors computed from its own design matrix and weights equal those that Tudat returns, so that the budget rests on the same weights as the fit. The largest relative difference lay between 2e-13 and 2e-12 in every run so far, on GitHub's computers and in my Codespace, and the check accepts up to 1e-06. Its last digits depend on the processor.
 
 Bits of different observatories do not add up, because observatories overlap in what they tell. The shares of leverage add up to 100 percent. Both are reported.
 
@@ -169,7 +169,7 @@ GitHub runs the tests on Linux and on macOS at every push.
 | `tests/test_orbit_fit_on_simulated_observations.py` | from a first guess more than a million km off, the fit returns to a known path within 1 km when the observations have no error. With errors, the estimate lies within its formal errors. The apparent motion equals the change of the computed angle with time. The whole run writes a record that verifies, one added line in the observations is noticed down to the figures, and a clock made wrong by 20 seconds is found. The answer of JPL Horizons is read in metres with its solution number |
 | `tests/test_printout_and_account_of_observations.py` | what Tudat writes by itself is collected and shown under a label, and the terminal is given back after an error. The account of the observations names every observatory left out and says so when the numbers do not add up |
 | `tests/test_figures.py` | the figures are written in the stated size, the same numbers give the same PDF byte for byte, and the codes beside close dots do not overlap |
-| `tests/test_data_files_of_tudat.py` | a Python environment can arrive without the tables that Tudat reads, and the import of Tudat then ends the whole Python process with exit code 134 and no Python error. A second Python, started with an empty home folder, ends with exit status 1 and names the missing file and the command that fetches it |
+| `tests/test_data_files_of_tudat.py` | on 1 January 2027 GitHub restored a stored Python environment of 708 MB on its Linux computer. The 2.1 GB of tables that Tudat reads lie outside the environment, in the home folder, and were absent. The tests ended after 28 seconds with exit code 134: the process was aborted from inside Tudat, and no line of the log named the missing file. On macOS the same tests passed. Every run now looks for the tables first and fetches them where they are missing. In this test a second Python, started with an empty home folder, ends with exit status 1 and names the missing file and the command that fetches it |
 
 ## Decisions and their reasons
 

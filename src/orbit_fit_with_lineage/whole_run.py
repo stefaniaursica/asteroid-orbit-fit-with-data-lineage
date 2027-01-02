@@ -12,7 +12,7 @@ whole_run.py
         2  fit              the orbit, with Tudat
         3  tables           the estimate, every residual, the information
                             of every observation and of every observatory
-        4  figures          residuals; information budget
+        4  figures          residuals; information budget; time offsets
         5  lineage record   which file came from which, as XML, checked
                             against the schema and verified once
 
